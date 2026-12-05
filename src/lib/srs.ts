@@ -39,9 +39,32 @@ export function fromCard(c: Card): SrsState {
   }
 }
 
+const PRACTICE_COOLDOWN_MS = 12 * 60 * 60 * 1000
+
 /** Apply a grade and return the new SRS state. */
 export function grade(s: SrsState, g: Grade, now = new Date()): SrsState {
   return fromCard(scheduler.next(toCard(s), now, g).card)
+}
+
+/**
+ * Grade a practice review with guardrails:
+ * - New cards and Again (lapses) update FSRS normally.
+ * - Hard/Good/Easy on a card already reviewed within 12h updates difficulty and
+ *   last_review, but caps stability and keeps due/scheduled_days unchanged so
+ *   same-day practice cannot artificially inflate Mastered status.
+ */
+export function gradePractice(s: SrsState, g: Grade, now = new Date()): SrsState {
+  const next = grade(s, g, now)
+  const reviewedRecently = s.last_review != null && now.getTime() - s.last_review < PRACTICE_COOLDOWN_MS
+  if (s.state !== State.New && g !== Rating.Again && reviewedRecently) {
+    return {
+      ...next,
+      stability: Math.min(next.stability, s.stability),
+      scheduled_days: s.scheduled_days,
+      due: s.due,
+    }
+  }
+  return next
 }
 
 /** Interval labels for the four grade buttons. */

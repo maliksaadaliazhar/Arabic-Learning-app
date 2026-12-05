@@ -1,6 +1,6 @@
 import { db, getSettings, type Word } from '../db'
 import { dayKey, endOfToday } from './dates'
-import { grade, isDue, isLearning, LEARN_AHEAD_MS, State, XP_FOR, type Grade } from './srs'
+import { grade, gradePractice, isDue, isLearning, LEARN_AHEAD_MS, State, XP_FOR, type Grade } from './srs'
 import { isTricky, loadRecentReviewInfo, practiceTier, TIER_WEIGHTS } from './weakness'
 import { computeStreak, emptyDay, FREEZE_EVERY, getStreakMeta, loadDaysMap, MAX_FREEZES } from './streak'
 
@@ -31,11 +31,9 @@ export async function recordReview(opts: {
 
   await db.transaction('rw', [db.words, db.reviews, db.days, db.meta], async () => {
     const wasNew = word.srs.state === State.New
-    if (!practice) {
-      const srs = grade(word.srs, rating, now)
-      word = { ...word, srs, due: srs.due }
-      await db.words.update(word.id!, { srs, due: srs.due })
-    }
+    const srs = practice ? gradePractice(word.srs, rating, now) : grade(word.srs, rating, now)
+    word = { ...word, srs, due: srs.due }
+    await db.words.update(word.id!, { srs, due: srs.due })
     await db.reviews.add({ wordId: word.id!, ts: now.getTime(), day, rating, mode, practice, wasNew, xp })
 
     const rec = (await db.days.get(day)) ?? emptyDay(day)
