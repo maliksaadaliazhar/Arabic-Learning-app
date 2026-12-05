@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Download, RotateCcw, Sparkles, Upload, Volume2 } from 'lucide-react'
+import { Download, Moon, RotateCcw, Sparkles, Sun, Upload, Volume2 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useRef, useState, type ReactNode } from 'react'
 import { getSettings, saveSettings, type Settings } from '../db'
@@ -7,6 +7,7 @@ import { useSettings } from '../hooks'
 import { exportBackup, resetEverything, restoreBackup } from '../lib/backup'
 import { promptInstall, isStandalone, useCanInstall } from '../lib/install'
 import { hasArabicVoice, speak } from '../lib/speech'
+import { resolveDark } from '../lib/theme'
 import { Chip, PageHeader } from '../components/ui'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -82,6 +83,7 @@ export default function SettingsPage() {
   const [msg, setMsg] = useState('')
   const canInstall = useCanInstall()
   const navigate = useNavigate()
+  const isDark = resolveDark(s.theme)
 
   return (
     <div>
@@ -93,6 +95,23 @@ export default function SettingsPage() {
           <Row label="Name" hint="Used to greet you on the Home screen.">
             <NameField />
           </Row>
+        </Section>
+
+        <Section title="Appearance">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="font-black">Theme</div>
+              <div className="text-sm text-muted">Currently using {isDark ? 'dark' : 'light'} mode.</div>
+            </div>
+            <button
+              type="button"
+              onClick={() => set({ theme: isDark ? 'light' : 'dark' })}
+              className="btn btn-ghost !px-4 !py-2.5 !text-sm"
+            >
+              {isDark ? <Sun size={18} /> : <Moon size={18} />}
+              {isDark ? 'Light mode' : 'Dark mode'}
+            </button>
+          </div>
         </Section>
 
         <Section title="Learning">

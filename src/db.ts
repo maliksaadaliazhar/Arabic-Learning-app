@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { ThemeMode } from './lib/theme'
 
 /** Spaced-repetition state, stored with plain numbers so it survives JSON backups. */
 export interface SrsState {
@@ -91,6 +92,8 @@ export interface Settings {
   name: string
   /** Has the welcome/setup flow been completed (or skipped)? */
   onboarded: boolean
+  /** Color theme preference. */
+  theme: ThemeMode
 }
 
 export interface StreakMeta {
@@ -115,6 +118,7 @@ export const DEFAULT_SETTINGS: Settings = {
   soundEffects: true,
   name: '',
   onboarded: false,
+  theme: 'system',
 }
 
 export const db = new Dexie('kalimat') as Dexie & {

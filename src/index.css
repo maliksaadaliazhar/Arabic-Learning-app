@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: 'Nunito Variable', ui-rounded, system-ui, sans-serif;
@@ -40,16 +40,14 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --app-bg: #131726;
-    --app-surface: #1c2135;
-    --app-surface-2: #262c44;
-    --app-ink: #eef0fa;
-    --app-muted: #949ab5;
-    --app-line: #2e3550;
-    color-scheme: dark;
-  }
+:root.dark {
+  --app-bg: #131726;
+  --app-surface: #1c2135;
+  --app-surface-2: #262c44;
+  --app-ink: #eef0fa;
+  --app-muted: #949ab5;
+  --app-line: #2e3550;
+  color-scheme: dark;
 }
 
 html,

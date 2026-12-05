@@ -74,9 +74,9 @@ export type PracticeTier = 'unstudied' | 'easy' | 'medium' | 'hard' | 'veryHard'
 
 export const TIER_WEIGHTS: Record<PracticeTier, number> = {
   veryHard: 0.3,
-  unstudied: 0.4,
+  unstudied: 0.8,
   hard: 0.2,
-  medium: 0.9,
+  medium: 0.09,
   easy: 0.01,
 }
 

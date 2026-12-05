@@ -5,7 +5,9 @@ import '@fontsource-variable/noto-naskh-arabic'
 import './index.css'
 import App from './App.tsx'
 import { initInstallPrompt } from './lib/install'
+import { applyTheme, getCachedTheme } from './lib/theme'
 
+applyTheme(getCachedTheme())
 initInstallPrompt()
 
 // Ask the browser not to evict our data under storage pressure.

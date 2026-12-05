@@ -12,6 +12,8 @@ import Notes from './pages/Notes'
 import NoteDetail from './pages/NoteDetail'
 import Welcome from './pages/Welcome'
 import { reconcileStreak } from './lib/streak'
+import { useSettings } from './hooks'
+import { applyTheme } from './lib/theme'
 
 const router = createBrowserRouter([
   {
@@ -33,6 +35,17 @@ const router = createBrowserRouter([
 ])
 
 export default function App() {
+  const { theme } = useSettings()
+
+  useEffect(() => {
+    applyTheme(theme)
+    if (theme !== 'system') return
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = () => applyTheme('system')
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [theme])
+
   useEffect(() => {
     const check = () => {
       if (document.visibilityState === 'visible') reconcileStreak().catch(console.error)
