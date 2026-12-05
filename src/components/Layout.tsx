@@ -1,5 +1,8 @@
 import { BarChart3, BookOpen, Home, NotebookPen, Plus } from 'lucide-react'
-import { NavLink, Outlet } from 'react-router'
+import { useEffect } from 'react'
+import { Navigate, NavLink, Outlet } from 'react-router'
+import { saveSettings } from '../db'
+import { useOnboarding } from '../hooks'
 
 const tabs = [
   { to: '/', label: 'Home', icon: Home },
@@ -10,6 +13,15 @@ const tabs = [
 ]
 
 export default function Layout() {
+  const ob = useOnboarding()
+  const existingUser = !!ob && !ob.onboarded && ob.hasData
+  useEffect(() => {
+    if (existingUser) saveSettings({ onboarded: true })
+  }, [existingUser])
+
+  if (!ob) return null
+  if (!ob.onboarded && !ob.hasData) return <Navigate to="/welcome" replace />
+
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col">
       <main className="flex-1 pb-24">

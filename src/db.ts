@@ -87,6 +87,10 @@ export interface Settings {
   autoSpeak: boolean
   speechRate: number
   soundEffects: boolean
+  /** What the app calls you (optional). */
+  name: string
+  /** Has the welcome/setup flow been completed (or skipped)? */
+  onboarded: boolean
 }
 
 export interface StreakMeta {
@@ -109,6 +113,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoSpeak: false,
   speechRate: 0.85,
   soundEffects: true,
+  name: '',
+  onboarded: false,
 }
 
 export const db = new Dexie('kalimat') as Dexie & {

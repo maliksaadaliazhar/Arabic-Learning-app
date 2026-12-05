@@ -1,11 +1,11 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Download, Flame, Settings, Snowflake, Zap } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Link, useNavigate } from 'react-router'
 import { useDue, useSettings, useStreak, useWordCount } from '../hooks'
 import { addDays, dayKey, parseDayKey } from '../lib/dates'
 import { promptInstall, useCanInstall } from '../lib/install'
-import { ProgressRing } from '../components/ui'
+import { Arabic, ProgressRing } from '../components/ui'
 import { StarterPackButton } from '../components/StarterPack'
 
 export default function Home() {
@@ -50,6 +50,8 @@ export default function Home() {
           </Link>
         </div>
       </div>
+
+      <Greeting name={settings.name} />
 
       {canInstall && (
         <button onClick={promptInstall} className="card mb-3 flex w-full items-center gap-3 border-sky/40 bg-sky/10 p-3 text-left">
@@ -191,6 +193,25 @@ export default function Home() {
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+function Greeting({ name }: { name: string }) {
+  const [h] = useState(() => new Date().getHours())
+  const g =
+    h >= 4 && h < 12
+      ? { ar: 'صَبَاحُ الْخَيْرِ', en: 'Good morning' }
+      : h >= 12 && h < 17
+        ? { ar: 'مَرْحَبًا', en: 'Hello' }
+        : { ar: 'مَسَاءُ الْخَيْرِ', en: 'Good evening' }
+  return (
+    <div className="mb-3 flex items-baseline gap-2">
+      <Arabic text={g.ar} className="text-2xl text-brand" harakat />
+      <span className="text-lg font-black">
+        {g.en}
+        {name ? `, ${name}` : ''}! 👋
+      </span>
     </div>
   )
 }

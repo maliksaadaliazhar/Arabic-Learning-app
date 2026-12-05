@@ -10,6 +10,7 @@ import Stats from './pages/Stats'
 import SettingsPage from './pages/Settings'
 import Notes from './pages/Notes'
 import NoteDetail from './pages/NoteDetail'
+import Welcome from './pages/Welcome'
 import { reconcileStreak } from './lib/streak'
 
 const router = createBrowserRouter([
@@ -27,6 +28,7 @@ const router = createBrowserRouter([
   { path: '/words/:id', element: <WordDetail /> },
   { path: '/notes/:id', element: <NoteDetail /> },
   { path: '/review', element: <Review /> },
+  { path: '/welcome', element: <Welcome /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ])
 

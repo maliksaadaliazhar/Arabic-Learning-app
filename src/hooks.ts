@@ -37,3 +37,15 @@ export function useDue() {
 export function useWordCount() {
   return useLiveQuery(() => db.words.filter((w) => !isNoteCard(w)).count(), [])
 }
+
+/**
+ * Welcome-flow state. Brand-new users (no words or notes yet) see the welcome screens;
+ * people who already have data are treated as onboarded.
+ */
+export function useOnboarding() {
+  return useLiveQuery(async () => {
+    const s = (await db.meta.get('settings')) as Settings | undefined
+    const hasData = (await db.words.count()) > 0 || (await db.notes.count()) > 0
+    return { onboarded: !!s?.onboarded, hasData }
+  }, [])
+}

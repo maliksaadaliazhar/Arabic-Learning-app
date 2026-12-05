@@ -1,6 +1,8 @@
-import { Download, RotateCcw, Upload, Volume2 } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Download, RotateCcw, Sparkles, Upload, Volume2 } from 'lucide-react'
+import { useNavigate } from 'react-router'
 import { useRef, useState, type ReactNode } from 'react'
-import { saveSettings, type Settings } from '../db'
+import { getSettings, saveSettings, type Settings } from '../db'
 import { useSettings } from '../hooks'
 import { exportBackup, resetEverything, restoreBackup } from '../lib/backup'
 import { promptInstall, isStandalone, useCanInstall } from '../lib/install'
@@ -13,6 +15,21 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h2 className="mb-3 text-xs font-black uppercase tracking-wider text-muted">{title}</h2>
       <div className="space-y-4">{children}</div>
     </section>
+  )
+}
+
+function NameField() {
+  const saved = useLiveQuery(() => getSettings().then((s) => s.name), [])
+  if (saved === undefined) return null
+  return (
+    <input
+      className="input"
+      placeholder="Your name (optional)"
+      maxLength={30}
+      defaultValue={saved}
+      onBlur={(e) => e.target.value.trim() !== saved && saveSettings({ name: e.target.value.trim() })}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+    />
   )
 }
 
@@ -64,12 +81,19 @@ export default function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
   const canInstall = useCanInstall()
+  const navigate = useNavigate()
 
   return (
     <div>
       <PageHeader title="Settings" back />
       <div className="px-4 pb-4">
         {msg && <div className="mb-4 rounded-xl bg-brand-light p-3 font-bold text-brand-dark dark:bg-brand/20 dark:text-brand">{msg}</div>}
+
+        <Section title="You">
+          <Row label="Name" hint="Used to greet you on the Home screen.">
+            <NameField />
+          </Row>
+        </Section>
 
         <Section title="Learning">
           <Row label="Daily goal" hint="Reviews per day to keep your streak.">
@@ -198,6 +222,9 @@ export default function SettingsPage() {
           ) : (
             <p className="text-sm text-muted">To install: open the Chrome menu (⋮) → “Add to Home screen” / “Install app”.</p>
           )}
+          <button className="btn btn-ghost w-full" onClick={() => navigate('/welcome')}>
+            <Sparkles size={20} /> Replay welcome tour
+          </button>
           <p className="text-sm text-muted">Kalimat · كَلِمَات · “words”. Reviews are scheduled with FSRS spaced repetition.</p>
         </Section>
       </div>
