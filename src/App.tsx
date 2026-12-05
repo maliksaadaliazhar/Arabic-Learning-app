@@ -1,0 +1,44 @@
+import { useEffect } from 'react'
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
+import Layout from './components/Layout'
+import Home from './pages/Home'
+import Review from './pages/Review'
+import Words from './pages/Words'
+import WordDetail from './pages/WordDetail'
+import Add from './pages/Add'
+import Stats from './pages/Stats'
+import SettingsPage from './pages/Settings'
+import Notes from './pages/Notes'
+import NoteDetail from './pages/NoteDetail'
+import { reconcileStreak } from './lib/streak'
+
+const router = createBrowserRouter([
+  {
+    element: <Layout />,
+    children: [
+      { path: '/', element: <Home /> },
+      { path: '/words', element: <Words /> },
+      { path: '/add', element: <Add /> },
+      { path: '/notes', element: <Notes /> },
+      { path: '/stats', element: <Stats /> },
+      { path: '/settings', element: <SettingsPage /> },
+    ],
+  },
+  { path: '/words/:id', element: <WordDetail /> },
+  { path: '/notes/:id', element: <NoteDetail /> },
+  { path: '/review', element: <Review /> },
+  { path: '*', element: <Navigate to="/" replace /> },
+])
+
+export default function App() {
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === 'visible') reconcileStreak().catch(console.error)
+    }
+    check()
+    document.addEventListener('visibilitychange', check)
+    return () => document.removeEventListener('visibilitychange', check)
+  }, [])
+
+  return <RouterProvider router={router} />
+}

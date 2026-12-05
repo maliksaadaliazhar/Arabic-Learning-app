@@ -1,0 +1,170 @@
+@import 'tailwindcss';
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@theme {
+  --font-sans: 'Nunito Variable', ui-rounded, system-ui, sans-serif;
+  --font-arabic: 'Noto Naskh Arabic Variable', 'Noto Naskh Arabic', 'Arial', serif;
+
+  --color-brand: #1fb37b;
+  --color-brand-dark: #148a5d;
+  --color-brand-light: #d8f5e8;
+  --color-sun: #ffc233;
+  --color-sun-dark: #e0a10f;
+  --color-flame: #ff8a3d;
+  --color-coral: #ff5a5f;
+  --color-coral-dark: #d63c41;
+  --color-coral-light: #ffe3e4;
+  --color-sky: #3ba8ff;
+  --color-sky-dark: #1f86d6;
+  --color-grape: #8b5cf6;
+  --color-ice: #5fc8f0;
+}
+
+@theme inline {
+  --color-bg: var(--app-bg);
+  --color-surface: var(--app-surface);
+  --color-surface-2: var(--app-surface-2);
+  --color-ink: var(--app-ink);
+  --color-muted: var(--app-muted);
+  --color-line: var(--app-line);
+}
+
+:root {
+  --app-bg: #f6f7fb;
+  --app-surface: #ffffff;
+  --app-surface-2: #eef0f6;
+  --app-ink: #1f2544;
+  --app-muted: #7b8199;
+  --app-line: #e3e6ef;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --app-bg: #131726;
+    --app-surface: #1c2135;
+    --app-surface-2: #262c44;
+    --app-ink: #eef0fa;
+    --app-muted: #949ab5;
+    --app-line: #2e3550;
+    color-scheme: dark;
+  }
+}
+
+html,
+body {
+  background: var(--app-bg);
+  color: var(--app-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+.font-arabic {
+  font-family: var(--font-arabic);
+  line-height: 1.9;
+}
+
+/* Chunky "3D" buttons */
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 1rem;
+  padding: 0.85rem 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  font-size: 0.95rem;
+  transition:
+    transform 80ms ease,
+    box-shadow 80ms ease,
+    filter 120ms ease;
+  user-select: none;
+  &:active:not(:disabled) {
+    transform: translateY(4px);
+    box-shadow: 0 0 0 transparent !important;
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+@utility btn-brand {
+  background: var(--color-brand);
+  color: white;
+  box-shadow: 0 4px 0 var(--color-brand-dark);
+}
+@utility btn-sky {
+  background: var(--color-sky);
+  color: white;
+  box-shadow: 0 4px 0 var(--color-sky-dark);
+}
+@utility btn-coral {
+  background: var(--color-coral);
+  color: white;
+  box-shadow: 0 4px 0 var(--color-coral-dark);
+}
+@utility btn-sun {
+  background: var(--color-sun);
+  color: #4a3600;
+  box-shadow: 0 4px 0 var(--color-sun-dark);
+}
+@utility btn-ghost {
+  background: var(--app-surface);
+  color: var(--app-ink);
+  border: 2px solid var(--app-line);
+  box-shadow: 0 4px 0 var(--app-line);
+}
+
+@utility card {
+  background: var(--app-surface);
+  border: 2px solid var(--app-line);
+  border-radius: 1.25rem;
+}
+
+@utility input {
+  width: 100%;
+  background: var(--app-surface);
+  border: 2px solid var(--app-line);
+  border-radius: 0.9rem;
+  padding: 0.7rem 0.9rem;
+  font-size: 1rem;
+  color: var(--app-ink);
+  outline: none;
+  &:focus {
+    border-color: var(--color-sky);
+  }
+  &::placeholder {
+    color: var(--app-muted);
+  }
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+.perspective {
+  perspective: 1200px;
+}
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
