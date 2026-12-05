@@ -4,9 +4,10 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { db, isNoteCard } from '../db'
 import { hasArabic, normalizeArabic, normalizeLatin } from '../lib/arabic'
+import { getTrickyWords, loadRecentRatings, weakness } from '../lib/weakness'
 import { Arabic, Chip, Empty, PageHeader, StrengthBars } from '../components/ui'
 
-type Sort = 'newest' | 'weakest' | 'az'
+type Sort = 'newest' | 'hardest' | 'az'
 
 export default function Words() {
   const navigate = useNavigate()
@@ -14,6 +15,9 @@ export default function Words() {
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<Sort>('newest')
   const unit = params.get('unit') ?? ''
+  const trickyOnly = params.get('filter') === 'tricky'
+  const trickyIds = useLiveQuery(async () => new Set((await getTrickyWords()).map((w) => w.id)), [])
+  const ratings = useLiveQuery(() => loadRecentRatings(), [])
   const words = useLiveQuery(() => db.words.filter((w) => !isNoteCard(w)).toArray(), [])
 
   const units = useMemo(() => {
@@ -25,6 +29,7 @@ export default function Words() {
   const filtered = useMemo(() => {
     if (!words) return []
     let list = unit ? words.filter((w) => w.unit === unit) : words
+    if (trickyOnly) list = list.filter((w) => trickyIds?.has(w.id))
     const query = q.trim()
     if (query) {
       if (hasArabic(query)) {
@@ -43,9 +48,9 @@ export default function Words() {
     const sorted = [...list]
     if (sort === 'newest') sorted.sort((a, b) => b.createdAt - a.createdAt)
     else if (sort === 'az') sorted.sort((a, b) => a.english.localeCompare(b.english))
-    else sorted.sort((a, b) => (a.srs.state === 0 ? -1 : a.srs.stability) - (b.srs.state === 0 ? -1 : b.srs.stability))
+    else sorted.sort((a, b) => weakness(b, ratings?.get(b.id!)) - weakness(a, ratings?.get(a.id!)))
     return sorted
-  }, [words, unit, q, sort])
+  }, [words, unit, q, sort, trickyOnly, trickyIds, ratings])
 
   if (!words) return null
 
@@ -61,7 +66,7 @@ export default function Words() {
             aria-label="Sort"
           >
             <option value="newest">Newest</option>
-            <option value="weakest">Weakest</option>
+            <option value="hardest">Hardest</option>
             <option value="az">A–Z</option>
           </select>
         }
@@ -79,17 +84,28 @@ export default function Words() {
             <input className="input !pl-10" placeholder="Search Arabic, English, tag…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
 
-          {units.length > 0 && (
+          {(units.length > 0 || !!trickyIds?.size) && (
             <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
-              <Chip active={!unit} onClick={() => setParams({})}>
+              <Chip active={!unit && !trickyOnly} onClick={() => setParams({})}>
                 All
               </Chip>
+              {!!trickyIds?.size && (
+                <Chip active={trickyOnly} onClick={() => setParams({ filter: 'tricky' })}>
+                  ⚠️ Tricky · {trickyIds.size}
+                </Chip>
+              )}
               {units.map(([u, n]) => (
                 <Chip key={u} active={unit === u} onClick={() => setParams({ unit: u })}>
                   {u} · {n}
                 </Chip>
               ))}
             </div>
+          )}
+
+          {trickyOnly && (
+            <button className="btn btn-coral mt-3 w-full" onClick={() => navigate('/review?mode=practice&focus=tricky')}>
+              <Dumbbell size={20} /> Practise tricky words
+            </button>
           )}
 
           {unit && (

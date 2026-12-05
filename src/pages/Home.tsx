@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { Download, Flame, Settings, Snowflake, Zap } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Download, Flame, Settings, Snowflake, TriangleAlert, Zap } from 'lucide-react'
+import { getTrickyWords } from '../lib/weakness'
 import { motion } from 'motion/react'
 import { Link, useNavigate } from 'react-router'
 import { useDue, useSettings, useStreak, useWordCount } from '../hooks'
@@ -15,6 +17,7 @@ export default function Home() {
   const due = useDue()
   const wordCount = useWordCount()
   const canInstall = useCanInstall()
+  const tricky = useLiveQuery(() => getTrickyWords().then((w) => w.length), [])
 
   if (!streak || !due || wordCount === undefined) return null
 
@@ -146,6 +149,22 @@ export default function Home() {
               )}
             </div>
           </div>
+
+          {/* Tricky words */}
+          {!!tricky && (
+            <button onClick={() => navigate('/review?mode=practice&focus=tricky')} className="card mt-4 flex w-full items-center gap-3 p-4 text-left active:bg-surface-2">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-coral/15 text-coral">
+                <TriangleAlert size={26} strokeWidth={2.6} />
+              </span>
+              <span className="flex-1">
+                <span className="block font-black">
+                  {tricky} tricky word{tricky === 1 ? '' : 's'}
+                </span>
+                <span className="block text-sm text-muted">Words you marked Hard or got wrong recently.</span>
+              </span>
+              <span className="btn btn-coral !px-3 !py-2 !text-xs">Practise</span>
+            </button>
+          )}
 
           {/* This week */}
           <div className="card mt-4 p-4">

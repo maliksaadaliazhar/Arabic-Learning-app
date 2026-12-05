@@ -1,6 +1,7 @@
 import { db, getSettings, type Word } from '../db'
 import { dayKey, endOfToday } from './dates'
 import { grade, isDue, isLearning, LEARN_AHEAD_MS, State, XP_FOR, type Grade } from './srs'
+import { isTricky, loadRecentRatings, weakness } from './weakness'
 import { computeStreak, emptyDay, FREEZE_EVERY, getStreakMeta, loadDaysMap, MAX_FREEZES } from './streak'
 
 export interface ReviewOutcome {
@@ -113,13 +114,35 @@ export function buildQueue(due: DueSummary): Word[] {
   return out
 }
 
-/** Extra practice: weakest words first (with some shuffling); doesn't change the schedule. */
-export async function getPracticeQueue(unit?: string, size = 15): Promise<Word[]> {
-  const words = unit ? await db.words.where('unit').equals(unit).toArray() : await db.words.toArray()
-  const scored = words.map((w) => ({
-    w,
-    score: (w.srs.state === State.New ? 0 : Math.log1p(w.srs.stability)) + Math.random() * 1.5,
-  }))
-  scored.sort((a, b) => a.score - b.score)
-  return scored.slice(0, size).map((s) => s.w)
+/**
+ * Extra practice (doesn't change the schedule). Picks the words you find hardest:
+ * recent Again/Hard presses, high difficulty, often forgotten, or probably forgotten by now.
+ * A little randomness keeps sessions varied. Never-studied words only fill empty slots.
+ * focus='tricky' → only words you've recently struggled with.
+ */
+export async function getPracticeQueue(opts: { unit?: string; focus?: 'tricky'; size?: number } = {}): Promise<Word[]> {
+  const { unit, focus, size = 15 } = opts
+  const [words, ratings] = await Promise.all([
+    unit ? db.words.where('unit').equals(unit).toArray() : db.words.toArray(),
+    loadRecentRatings(),
+  ])
+  const now = Date.now()
+  const studied = words
+    .filter((w) => w.srs.state !== State.New && (focus !== 'tricky' || isTricky(w, ratings.get(w.id!))))
+    .map((w) => ({ w, score: weakness(w, ratings.get(w.id!), now) + Math.random() * 0.6 }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, size)
+    .map((s) => s.w)
+  if (focus === 'tricky' || studied.length >= size) return shuffle(studied)
+  const fresh = words.filter((w) => w.srs.state === State.New).sort((a, b) => a.createdAt - b.createdAt)
+  return shuffle([...studied, ...fresh.slice(0, size - studied.length)])
+}
+
+function shuffle<T>(a: T[]): T[] {
+  const out = [...a]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
 }

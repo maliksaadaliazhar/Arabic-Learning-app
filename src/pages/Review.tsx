@@ -23,6 +23,8 @@ interface Item {
 }
 
 let itemCounter = 0
+/** A card you missed / are still learning comes back this many cards later. */
+const REQUEUE_GAP = 4
 
 function pickDistractors(word: Word, pool: Word[]): Word[] {
   const meaning = normalizeLatin(word.english)
@@ -42,20 +44,31 @@ function pickDistractors(word: Word, pool: Word[]): Word[] {
   return chosen
 }
 
-function makeItem(word: Word, pool: Word[], settings: Settings): Item {
+/** How many of each card type this session has planned so far (keeps Mixed mode ~50/50). */
+type ModeCounts = { flip: number; mcq: number }
+
+function makeItem(word: Word, pool: Word[], settings: Settings, counts: ModeCounts): Item {
   if (isNoteCard(word)) return { key: `i${itemCounter++}`, word, mode: 'flip', reverse: false }
   const canMcq = pool.length >= 4
   const isNew = word.srs.state === State.New
   let mode: Mode = 'flip'
   if (settings.reviewStyle === 'mcq' && canMcq) mode = 'mcq'
-  else if (settings.reviewStyle === 'mixed' && canMcq && !isNew) mode = Math.random() < 0.5 ? 'mcq' : 'flip'
+  else if (settings.reviewStyle === 'mixed' && canMcq && !isNew) {
+    // A brand-new word is shown as a flip card first so you can see it before being quizzed.
+    // Everything else goes to whichever type is behind, so the session ends up about half and half.
+    mode = counts.mcq < counts.flip ? 'mcq' : counts.flip < counts.mcq ? 'flip' : Math.random() < 0.5 ? 'mcq' : 'flip'
+  }
   const reverse = !isNew && Math.random() < (mode === 'mcq' ? 0.5 : 0.3)
   const item: Item = { key: `i${itemCounter++}`, word, mode, reverse }
   if (mode === 'mcq') {
     const opts = [word, ...pickDistractors(word, pool)]
-    if (opts.length < 4) return { ...item, mode: 'flip' }
+    if (opts.length < 4) {
+      counts.flip++
+      return { ...item, mode: 'flip' }
+    }
     item.options = opts.sort(() => Math.random() - 0.5)
   }
+  counts[item.mode]++
   return item
 }
 
@@ -73,6 +86,7 @@ export default function Review() {
   const [params] = useSearchParams()
   const practice = params.get('mode') === 'practice'
   const unit = params.get('unit') ?? undefined
+  const focus = params.get('focus') === 'tricky' ? 'tricky' : undefined
 
   const [settings, setSettings] = useState<Settings | null>(null)
   const [pool, setPool] = useState<Word[]>([])
@@ -81,22 +95,25 @@ export default function Review() {
   const [busy, setBusy] = useState(false)
   const [stats, setStats] = useState<SessionStats>({ reviewed: 0, correct: 0, xp: 0, justMetGoal: false, earnedFreeze: false, streak: 0 })
   const repeats = useRef(new Map<number, number>())
+  const counts = useRef<ModeCounts>({ flip: 0, mcq: 0 })
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       const s = await getSettings()
       const all = (await db.words.toArray()).filter((w) => !isNoteCard(w))
-      const queue = practice ? await getPracticeQueue(unit) : buildQueue(await getDue())
+      const queue = practice ? await getPracticeQueue({ unit, focus }) : buildQueue(await getDue())
       if (cancelled) return
       setSettings(s)
       setPool(all)
-      setItems(queue.map((w) => makeItem(w, all, s)))
+      const c: ModeCounts = { flip: 0, mcq: 0 }
+      setItems(queue.map((w) => makeItem(w, all, s, c)))
+      counts.current = c
     })()
     return () => {
       cancelled = true
     }
-  }, [practice, unit])
+  }, [practice, unit, focus])
 
   const current = items?.[idx]
   const finished = !!items && items.length > 0 && !current
@@ -117,17 +134,25 @@ export default function Review() {
         }))
         const id = out.word.id!
         const times = repeats.current.get(id) ?? 0
-        const again = practice ? rating === Rating.Again && times < 2 : comesBackSoon(out.word) && times < 4
+        // Practice: words you pressed Again or Hard on come back once more at the end.
+        const again = practice ? rating <= Rating.Hard && times < (rating === Rating.Again ? 2 : 1) : comesBackSoon(out.word) && times < 4
         if (again) {
           repeats.current.set(id, times + 1)
-          setItems((prev) => [...(prev ?? []), makeItem(out.word, pool, settings)])
+          const next = makeItem(out.word, pool, settings, counts.current) // built once, outside the state updater
+          // Bring it back a few cards later (not at the very end), so it's spaced out and the card types mix.
+          const at = idx + 1 + REQUEUE_GAP
+          setItems((prev) => {
+            const arr = [...(prev ?? [])]
+            arr.splice(Math.min(at, arr.length), 0, next)
+            return arr
+          })
         }
         setIdx((i) => i + 1)
       } finally {
         setBusy(false)
       }
     },
-    [current, settings, busy, practice, pool],
+    [current, settings, busy, practice, pool, idx],
   )
 
   useEffect(() => {
@@ -145,11 +170,13 @@ export default function Review() {
     return (
       <div className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center gap-4 px-6 text-center">
         <div className="text-7xl">🎉</div>
-        <h1 className="text-2xl font-black">{pool.length ? 'All caught up!' : 'No words yet'}</h1>
+        <h1 className="text-2xl font-black">{!pool.length ? 'No words yet' : focus === 'tricky' ? 'No tricky words!' : 'All caught up!'}</h1>
         <p className="text-muted">
-          {pool.length
-            ? 'Nothing is due right now. Practise anyway to work on your weakest words — it won’t change their schedule.'
-            : 'Add some words first, then come back to review.'}
+          {!pool.length
+            ? 'Add some words first, then come back to review.'
+            : focus === 'tricky'
+              ? 'You haven’t struggled with any word recently. Nice work! Practise your hardest words anyway?'
+              : 'Nothing is due right now. Practise anyway to work on your hardest words — it won’t change their schedule.'}
         </p>
         {pool.length ? (
           <button className="btn btn-brand w-full" onClick={() => navigate('/review?mode=practice', { replace: true })}>
@@ -221,7 +248,8 @@ export default function Review() {
       </div>
       {practice && (
         <div className="mt-2 text-center text-xs font-extrabold uppercase tracking-wider text-grape">
-          Practice{unit ? ` · ${unit}` : ''} · schedule not changed
+          {focus === 'tricky' ? 'Tricky words' : 'Practice'}
+          {unit ? ` · ${unit}` : ''} · schedule not changed
         </div>
       )}
       <AnimatePresence mode="wait">
