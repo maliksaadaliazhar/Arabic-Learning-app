@@ -1,7 +1,7 @@
 import { db, getSettings, type Word } from '../db'
 import { dayKey, endOfToday } from './dates'
 import { grade, isDue, isLearning, LEARN_AHEAD_MS, State, XP_FOR, type Grade } from './srs'
-import { isTricky, loadRecentRatings, weakness } from './weakness'
+import { isTricky, loadRecentReviewInfo, practiceTier, TIER_WEIGHTS } from './weakness'
 import { computeStreak, emptyDay, FREEZE_EVERY, getStreakMeta, loadDaysMap, MAX_FREEZES } from './streak'
 
 export interface ReviewOutcome {
@@ -115,34 +115,47 @@ export function buildQueue(due: DueSummary): Word[] {
 }
 
 /**
- * Extra practice (doesn't change the schedule). Picks the words you find hardest:
- * recent Again/Hard presses, high difficulty, often forgotten, or probably forgotten by now.
- * A little randomness keeps sessions varied. Never-studied words only fill empty slots.
+ * Extra practice (doesn't change the schedule). Assigns every word a difficulty tier (1–4)
+ * and picks words via weighted random sampling (Very Hard 0.4, Hard 0.3, Medium/New 0.2, Easy 0.1).
  * focus='tricky' → only words you've recently struggled with.
  */
 export async function getPracticeQueue(opts: { unit?: string; focus?: 'tricky'; size?: number } = {}): Promise<Word[]> {
   const { unit, focus, size = 15 } = opts
-  const [words, ratings] = await Promise.all([
+  const [words, reviewInfo] = await Promise.all([
     unit ? db.words.where('unit').equals(unit).toArray() : db.words.toArray(),
-    loadRecentRatings(),
+    loadRecentReviewInfo(),
   ])
   const now = Date.now()
-  const studied = words
-    .filter((w) => w.srs.state !== State.New && (focus !== 'tricky' || isTricky(w, ratings.get(w.id!))))
-    .map((w) => ({ w, score: weakness(w, ratings.get(w.id!), now) + Math.random() * 0.6 }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, size)
-    .map((s) => s.w)
-  if (focus === 'tricky' || studied.length >= size) return shuffle(studied)
-  const fresh = words.filter((w) => w.srs.state === State.New).sort((a, b) => a.createdAt - b.createdAt)
-  return shuffle([...studied, ...fresh.slice(0, size - studied.length)])
+  const candidates =
+    focus === 'tricky'
+      ? words.filter((w) => w.srs.state !== State.New && isTricky(w, reviewInfo.get(w.id!)?.ratings))
+      : words
+
+  const weighted = candidates.map((w) => {
+    const info = reviewInfo.get(w.id!)
+    const tier = practiceTier(w, info?.ratings, now, info?.lastReviewTs)
+    return { item: w, weight: TIER_WEIGHTS[tier] }
+  })
+
+  return weightedSample(weighted, size)
 }
 
-function shuffle<T>(a: T[]): T[] {
-  const out = [...a]
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
+function weightedSample<T>(entries: { item: T; weight: number }[], count: number): T[] {
+  const pool = [...entries]
+  const picked: T[] = []
+  while (picked.length < count && pool.length > 0) {
+    const total = pool.reduce((sum, e) => sum + e.weight, 0)
+    let r = Math.random() * total
+    let idx = pool.length - 1
+    for (let i = 0; i < pool.length; i++) {
+      r -= pool[i].weight
+      if (r <= 0) {
+        idx = i
+        break
+      }
+    }
+    picked.push(pool[idx].item)
+    pool.splice(idx, 1)
   }
-  return out
+  return picked
 }
