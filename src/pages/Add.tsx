@@ -2,7 +2,8 @@ import { Check, ClipboardPaste, Copy, ExternalLink, FileUp, Sparkles } from 'luc
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { db } from '../db'
+import { db, itemLang } from '../db'
+import { useSettings } from '../hooks'
 import { buildAiPrompt, candidateToWord, commitImport, parseImport, type ParsedRow } from '../lib/importer'
 import { normalizeArabic, normalizeLatin } from '../lib/arabic'
 import WordForm, { EMPTY_FIELDS } from '../components/WordForm'
@@ -61,6 +62,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 function AiImport() {
+  const { language } = useSettings()
   const navigate = useNavigate()
   const [unit, setUnit] = useDraft('unit')
   const [list, setList] = useDraft('list')
@@ -73,7 +75,7 @@ function AiImport() {
   const fileRef = useRef<HTMLInputElement>(null)
 
   const copyPrompt = async () => {
-    const text = buildAiPrompt(unit, list)
+    const text = buildAiPrompt(unit, list, language)
     try {
       await navigator.clipboard.writeText(text)
     } catch {
@@ -93,7 +95,7 @@ function AiImport() {
     setError('')
     setRows(null)
     try {
-      const r = await parseImport(text, unit)
+      const r = await parseImport(text, unit, language)
       setRows(r.rows)
       setErrors(r.errors)
       if (!r.rows.length) setError('No usable words found in that JSON.')
@@ -121,7 +123,7 @@ function AiImport() {
 
   const commit = async () => {
     if (!rows) return
-    const r = await commitImport(rows)
+    const r = await commitImport(rows, language)
     setResult(r)
     setRows(null)
     setJson('')
@@ -250,6 +252,7 @@ function AiImport() {
 }
 
 function AddOne() {
+  const { language } = useSettings()
   const [formKey, setFormKey] = useState(0)
   const [msg, setMsg] = useState('')
   const [lastUnit, setLastUnit] = useState('')
@@ -263,12 +266,16 @@ function AddOne() {
         submitLabel="Add word"
         onSubmit={async (f) => {
           const key = normalizeArabic(f.arabic)
-          const dup = await db.words.where('key').equals(key).filter((w) => normalizeLatin(w.english) === normalizeLatin(f.english)).first()
+          const dup = await db.words
+            .where('key')
+            .equals(key)
+            .filter((w) => itemLang(w) === language && normalizeLatin(w.english) === normalizeLatin(f.english))
+            .first()
           if (dup) {
             setMsg(`“${f.english}” is already in your words.`)
             return
           }
-          await db.words.add({ ...candidateToWord(f), notes: f.notes })
+          await db.words.add({ ...candidateToWord(f, Date.now(), language), notes: f.notes })
           setMsg(`Added “${f.english}” ✓`)
           setLastUnit(f.unit)
           setFormKey((k) => k + 1)

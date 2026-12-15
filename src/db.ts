@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { Language } from './lib/language'
 import type { ThemeMode } from './lib/theme'
 
 /** Spaced-repetition state, stored with plain numbers so it survives JSON backups. */
@@ -37,6 +38,8 @@ export interface Word {
   srs: SrsState
   /** Set when this card was made from a note (front = english, back = arabic field). */
   noteId?: number
+  /** Language of this word ('ar' when omitted, preserving existing Arabic data). */
+  lang?: Language
 }
 
 export const NOTE_CATEGORIES = ['Grammar', 'Pronunciation', 'Vocabulary', 'Phrases', 'Other'] as const
@@ -52,10 +55,15 @@ export interface Note {
   pinned: boolean
   createdAt: number
   updatedAt: number
+  /** Language of this note ('ar' when omitted, preserving existing Arabic data). */
+  lang?: Language
 }
 
 /** Cards made from notes are reviewed like words but kept out of word lists. */
 export const isNoteCard = (w: Word) => w.noteId != null
+
+/** Resolve a word or note's language (legacy records without lang belong to Arabic). */
+export const itemLang = (x: { lang?: Language }): Language => x.lang ?? 'ar'
 
 export interface ReviewLog {
   id?: number
@@ -94,6 +102,8 @@ export interface Settings {
   onboarded: boolean
   /** Color theme preference. */
   theme: ThemeMode
+  /** Active learning language ('ar' by default so existing users stay on Arabic). */
+  language: Language
 }
 
 export interface StreakMeta {
@@ -119,6 +129,7 @@ export const DEFAULT_SETTINGS: Settings = {
   name: '',
   onboarded: false,
   theme: 'system',
+  language: 'ar',
 }
 
 export const db = new Dexie('kalimat') as Dexie & {

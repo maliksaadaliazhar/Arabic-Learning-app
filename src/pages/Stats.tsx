@@ -1,8 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Flame, Trophy, Zap } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { db, isNoteCard } from '../db'
-import { useStreak } from '../hooks'
+import { db, isNoteCard, itemLang } from '../db'
+import { useSettings, useStreak } from '../hooks'
 import { addDays, dayKey, endOfToday, parseDayKey } from '../lib/dates'
 import { State, STRENGTH_META, strength, type Strength } from '../lib/srs'
 import { PageHeader } from '../components/ui'
@@ -24,8 +24,9 @@ function Tile({ icon, value, label, color }: { icon: ReactNode; value: ReactNode
 }
 
 export default function Stats() {
+  const { language } = useSettings()
   const streak = useStreak()
-  const allCards = useLiveQuery(() => db.words.toArray(), [])
+  const allCards = useLiveQuery(() => db.words.filter((w) => itemLang(w) === language).toArray(), [language])
 
   if (!streak || !allCards) return null
   const words = allCards.filter((w) => !isNoteCard(w))

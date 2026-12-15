@@ -6,12 +6,15 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { getSettings, saveSettings, type Settings } from '../db'
 import { STARTER_COUNT } from '../data/starter'
+import { PASHTO_STARTER_COUNT } from '../data/starter-ps'
 import { addStarterPack, starterMissingCount } from '../lib/importer'
 import { promptInstall, useCanInstall } from '../lib/install'
+import { getLanguageMeta, LANGUAGE_LIST, type Language } from '../lib/language'
 import { speak } from '../lib/speech'
 import { Arabic } from '../components/ui'
 
 type Choices = {
+  language: Language
   name: string
   starter: boolean | null
   dailyGoal: number
@@ -19,7 +22,7 @@ type Choices = {
   showTransliteration: boolean
 }
 
-const STEPS = ['welcome', 'name', 'words', 'goal', 'reading', 'done'] as const
+const STEPS = ['welcome', 'language', 'name', 'words', 'goal', 'reading', 'done'] as const
 type Step = (typeof STEPS)[number]
 
 const GOALS: { value: number; label: string; hint: string; emoji: string }[] = [
@@ -36,17 +39,27 @@ export default function Welcome() {
   const [saving, setSaving] = useState(false)
   const [added, setAdded] = useState(0)
   const [c, setC] = useState<Choices | null>(null)
-  const missing = useLiveQuery(starterMissingCount, [])
+  const selectedLang = c?.language ?? 'ar'
+  const missing = useLiveQuery(() => starterMissingCount(selectedLang), [selectedLang])
 
   // Start from the current settings (so replaying the tour keeps your choices).
   useEffect(() => {
     getSettings().then((s: Settings) =>
-      setC({ name: s.name, starter: null, dailyGoal: s.dailyGoal, showHarakat: s.showHarakat, showTransliteration: s.showTransliteration }),
+      setC({
+        language: s.language,
+        name: s.name,
+        starter: null,
+        dailyGoal: s.dailyGoal,
+        showHarakat: s.showHarakat,
+        showTransliteration: s.showTransliteration,
+      }),
     )
   }, [])
 
   if (!c || missing === undefined) return null
   const step: Step = STEPS[i]
+  const langMeta = getLanguageMeta(c.language)
+  const starterCount = c.language === 'ps' ? PASHTO_STARTER_COUNT : STARTER_COUNT
   const hasStarter = missing === 0
   const go = (delta: number) => {
     setDir(delta)
@@ -57,13 +70,14 @@ export default function Welcome() {
     setSaving(true)
     try {
       await saveSettings({
+        language: c.language,
         name: c.name.trim(),
         dailyGoal: c.dailyGoal,
         showHarakat: c.showHarakat,
         showTransliteration: c.showTransliteration,
         onboarded: true,
       })
-      if (c.starter && !hasStarter) setAdded((await addStarterPack()).added)
+      if (c.starter && !hasStarter) setAdded((await addStarterPack(c.language)).added)
       go(1)
       confetti({ particleCount: 110, spread: 75, origin: { y: 0.4 }, colors: ['#1fb37b', '#ffc233', '#3ba8ff', '#ff8a3d', '#8b5cf6'] })
     } finally {
@@ -114,13 +128,13 @@ export default function Welcome() {
                   animate={{ scale: 1, rotate: 0 }}
                   transition={{ type: 'spring', bounce: 0.55, duration: 0.8 }}
                 />
-                <button className="mt-6" onClick={() => speak('أَهْلًا وَسَهْلًا')} aria-label="Hear the greeting">
-                  <Arabic text="أَهْلًا وَسَهْلًا" className="text-5xl text-brand" harakat />
+                <button className="mt-6" onClick={() => speak(langMeta.greeting, 0.85, c.language)} aria-label="Hear the greeting">
+                  <Arabic text={langMeta.greeting} lang={c.language} className="text-5xl text-brand" harakat />
                 </button>
                 <h1 className="mt-1 text-3xl font-black">Welcome to Kalimat!</h1>
-                <p className="mt-2 text-muted">Your own place to revise the Arabic words you learn — a few minutes a day, so you never forget them.</p>
+                <p className="mt-2 text-muted">Your own place to revise the words you learn — a few minutes a day, so you never forget them.</p>
                 <ul className="mt-6 w-full space-y-3 text-left">
-                  <Feature icon={<BookOpen size={22} />} color="var(--color-sky)" title="Collect your words" text="Add words from Duolingo in seconds with AI." />
+                  <Feature icon={<BookOpen size={22} />} color="var(--color-sky)" title="Collect your words" text="Add your own words or import them in seconds with AI." />
                   <Feature icon={<Layers size={22} />} color="var(--color-brand)" title="Review just in time" text="Each word comes back right before you’d forget it." />
                   <Feature icon={<Flame size={22} fill="currentColor" />} color="var(--color-flame)" title="Build a streak" text="Hit your daily goal and watch the fire grow." />
                   <Feature icon={<NotebookPen size={22} />} color="var(--color-grape)" title="Keep notes" text="Write down rules and tips as you learn them." />
@@ -131,6 +145,32 @@ export default function Welcome() {
                 Get started
               </button>
             </>
+          )}
+
+          {step === 'language' && (
+            <StepBody
+              emoji="🌍"
+              title="Which language are you learning?"
+              text="You can switch languages any time in Settings — each keeps its own word list."
+              footer={
+                <button className="btn btn-brand w-full" onClick={() => go(1)}>
+                  Continue
+                </button>
+              }
+            >
+              <div className="space-y-3">
+                {LANGUAGE_LIST.map((l) => (
+                  <Option
+                    key={l.code}
+                    selected={c.language === l.code}
+                    onClick={() => setC({ ...c, language: l.code, starter: null })}
+                    icon={<Arabic text={l.nativeName} lang={l.code} className="text-3xl leading-none" harakat />}
+                    title={l.name}
+                    text={l.code === 'ps' ? `${PASHTO_STARTER_COUNT} starter words available` : `${STARTER_COUNT} starter words available`}
+                  />
+                ))}
+              </div>
+            </StepBody>
           )}
 
           {step === 'name' && (
@@ -155,7 +195,7 @@ export default function Welcome() {
               />
               {c.name.trim() && (
                 <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-4 text-center text-lg font-bold">
-                  <Arabic text="مَرْحَبًا" className="text-3xl text-brand" />, {c.name.trim()}! 😊
+                  <Arabic text={langMeta.hello} lang={c.language} className="text-3xl text-brand" />, {c.name.trim()}! 😊
                 </motion.p>
               )}
             </StepBody>
@@ -182,8 +222,8 @@ export default function Welcome() {
                   <Option
                     selected={c.starter === true}
                     onClick={() => setC({ ...c, starter: true })}
-                    icon={<Arabic text="بِدَايَة" className="text-3xl leading-none" />}
-                    title={`Yes, add ${STARTER_COUNT} starter words`}
+                    icon={<Arabic text={langMeta.starterBadge} lang={c.language} className="text-3xl leading-none" />}
+                    title={`Yes, add ${starterCount} ${langMeta.name} starter words`}
                     text="Greetings, family, food, places, verbs, numbers…"
                   />
                   <Option
@@ -191,7 +231,7 @@ export default function Welcome() {
                     onClick={() => setC({ ...c, starter: false })}
                     icon={<span className="text-3xl">✍️</span>}
                     title="No, I’ll add my own"
-                    text="Start empty and import your Duolingo words."
+                    text={`Start empty and add your own ${langMeta.name} words.`}
                   />
                 </div>
               )}
@@ -228,7 +268,7 @@ export default function Welcome() {
           {step === 'reading' && (
             <StepBody
               emoji="👀"
-              title="How do you read Arabic?"
+              title={`How do you read ${langMeta.name}?`}
               text="This sets how words look on your cards. Change it later in Settings."
               footer={
                 <button className="btn btn-brand w-full" disabled={saving} onClick={finish}>
@@ -236,28 +276,32 @@ export default function Welcome() {
                 </button>
               }
             >
-              <div className="space-y-3">
-                <Option
-                  selected={c.showHarakat}
-                  onClick={() => setC({ ...c, showHarakat: true })}
-                  icon={<Arabic text="كِتَابٌ" className="text-3xl leading-none" harakat />}
-                  title="With vowel marks"
-                  text="Show harakat — easier while learning."
-                  compact
-                />
-                <Option
-                  selected={!c.showHarakat}
-                  onClick={() => setC({ ...c, showHarakat: false })}
-                  icon={<Arabic text="كتاب" className="text-3xl leading-none" harakat={false} />}
-                  title="Without vowel marks"
-                  text="Like real-world Arabic — more of a challenge."
-                  compact
-                />
-              </div>
-              <label className="card mt-4 flex cursor-pointer items-center gap-3 p-4">
+              {langMeta.hasHarakat && (
+                <div className="mb-4 space-y-3">
+                  <Option
+                    selected={c.showHarakat}
+                    onClick={() => setC({ ...c, showHarakat: true })}
+                    icon={<Arabic text="كِتَابٌ" lang="ar" className="text-3xl leading-none" harakat />}
+                    title="With vowel marks"
+                    text="Show harakat — easier while learning."
+                    compact
+                  />
+                  <Option
+                    selected={!c.showHarakat}
+                    onClick={() => setC({ ...c, showHarakat: false })}
+                    icon={<Arabic text="كتاب" lang="ar" className="text-3xl leading-none" harakat={false} />}
+                    title="Without vowel marks"
+                    text="Like real-world Arabic — more of a challenge."
+                    compact
+                  />
+                </div>
+              )}
+              <label className="card flex cursor-pointer items-center gap-3 p-4">
                 <div className="flex-1">
                   <div className="font-black">Show transliteration</div>
-                  <div className="text-sm text-muted">e.g. “kitaab” under the Arabic, before you flip.</div>
+                  <div className="text-sm text-muted">
+                    e.g. “{langMeta.sampleTranslit}” under the {langMeta.name}, before you flip.
+                  </div>
                 </div>
                 <input
                   type="checkbox"

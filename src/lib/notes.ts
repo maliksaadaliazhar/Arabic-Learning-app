@@ -1,4 +1,4 @@
-import { db, type Note, type NoteCategory, type Word } from '../db'
+import { db, getSettings, itemLang, type Note, type NoteCategory, type Word } from '../db'
 import { hasArabic, normalizeArabic, normalizeLatin } from './arabic'
 import { candidateToWord } from './importer'
 
@@ -24,7 +24,8 @@ export async function saveNote(note: Omit<Note, 'id' | 'createdAt' | 'updatedAt'
     await db.notes.update(note.id, { ...note, updatedAt: now })
     return note.id
   }
-  return (await db.notes.add({ ...note, createdAt: now, updatedAt: now })) as number
+  const lang = note.lang ?? (await getSettings()).language
+  return (await db.notes.add({ ...note, lang, createdAt: now, updatedAt: now })) as number
 }
 
 export async function deleteNote(id: number) {
@@ -42,19 +43,23 @@ export function noteCards(noteId: number): Promise<Word[]> {
 
 /** Make a review flashcard from a note. Front = question, back = answer. */
 export async function addNoteCard(note: Note, front: string, back: string) {
-  const base = candidateToWord({
-    arabic: back.trim(),
-    english: front.trim(),
-    transliteration: '',
-    type: 'note',
-    gender: '',
-    plural: '',
-    root: '',
-    exampleAr: '',
-    exampleEn: '',
-    unit: 'Notes',
-    tags: [note.category.toLowerCase()],
-  })
+  const base = candidateToWord(
+    {
+      arabic: back.trim(),
+      english: front.trim(),
+      transliteration: '',
+      type: 'note',
+      gender: '',
+      plural: '',
+      root: '',
+      exampleAr: '',
+      exampleEn: '',
+      unit: 'Notes',
+      tags: [note.category.toLowerCase()],
+    },
+    Date.now(),
+    itemLang(note),
+  )
   await db.words.add({ ...base, key: `note-${note.id}-${Date.now()}`, noteId: note.id })
 }
 

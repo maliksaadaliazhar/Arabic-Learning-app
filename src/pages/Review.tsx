@@ -3,7 +3,7 @@ import { Flame, Snowflake, X, Zap } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { db, getSettings, isNoteCard, type Settings, type Word } from '../db'
+import { db, getSettings, isNoteCard, itemLang, type Settings, type Word } from '../db'
 import { buildQueue, comesBackSoon, getDue, getPracticeQueue, recordReview } from '../lib/actions'
 import { hasArabic, normalizeLatin } from '../lib/arabic'
 import { sfx } from '../lib/sfx'
@@ -101,7 +101,7 @@ export default function Review() {
     let cancelled = false
     ;(async () => {
       const s = await getSettings()
-      const all = (await db.words.toArray()).filter((w) => !isNoteCard(w))
+      const all = (await db.words.toArray()).filter((w) => !isNoteCard(w) && itemLang(w) === s.language)
       const queue = practice ? await getPracticeQueue({ unit, focus }) : buildQueue(await getDue())
       if (cancelled) return
       setSettings(s)
@@ -350,14 +350,15 @@ function FlipCard({
   const isNew = word.srs.state === State.New
 
   useEffect(() => {
-    if (settings.autoSpeak && !reverse && !isNoteCard(word)) speak(word.arabic, settings.speechRate)
-  }, [word, reverse, settings.autoSpeak, settings.speechRate])
+    if (settings.autoSpeak && !reverse && !isNoteCard(word)) speak(word.arabic, settings.speechRate, settings.language)
+  }, [word, reverse, settings.autoSpeak, settings.speechRate, settings.language])
 
   const flip = () => {
     if (flipped) return
     setFlipped(true)
     if (settings.soundEffects) sfx.flip()
-    if (settings.autoSpeak && (reverse || (isNoteCard(word) && hasArabic(word.arabic)))) speak(word.arabic, settings.speechRate)
+    if (settings.autoSpeak && (reverse || (isNoteCard(word) && hasArabic(word.arabic))))
+      speak(word.arabic, settings.speechRate, settings.language)
   }
 
   const noteCard = isNoteCard(word)
@@ -459,15 +460,15 @@ function MultipleChoice({ item, settings, busy, onGrade }: { item: Item; setting
   const [praise] = useState(() => ['Nice!', 'Great job!', 'Excellent!', 'Correct!', 'You got it!'][Math.floor(Math.random() * 5)])
 
   useEffect(() => {
-    if (settings.autoSpeak && !reverse) speak(word.arabic, settings.speechRate)
-  }, [word.arabic, reverse, settings.autoSpeak, settings.speechRate])
+    if (settings.autoSpeak && !reverse) speak(word.arabic, settings.speechRate, settings.language)
+  }, [word.arabic, reverse, settings.autoSpeak, settings.speechRate, settings.language])
 
   const choose = (i: number) => {
     if (picked !== null) return
     setPicked(i)
     const ok = options[i].id === word.id
     if (settings.soundEffects) (ok ? sfx.correct : sfx.wrong)()
-    if (reverse || ok) speak(word.arabic, settings.speechRate)
+    if (reverse || ok) speak(word.arabic, settings.speechRate, settings.language)
     navigator.vibrate?.(ok ? 15 : [30, 40, 30])
   }
 

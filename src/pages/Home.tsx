@@ -7,6 +7,7 @@ import { Link, useNavigate } from 'react-router'
 import { useDue, useSettings, useStreak, useWordCount } from '../hooks'
 import { addDays, dayKey, parseDayKey } from '../lib/dates'
 import { promptInstall, useCanInstall } from '../lib/install'
+import { getLanguageMeta, type Language } from '../lib/language'
 import { Arabic, ProgressRing } from '../components/ui'
 import { StarterPackButton } from '../components/StarterPack'
 
@@ -17,7 +18,8 @@ export default function Home() {
   const due = useDue()
   const wordCount = useWordCount()
   const canInstall = useCanInstall()
-  const tricky = useLiveQuery(() => getTrickyWords().then((w) => w.length), [])
+  const tricky = useLiveQuery(() => getTrickyWords(settings.language).then((w) => w.length), [settings.language])
+  const langMeta = getLanguageMeta(settings.language)
 
   if (!streak || !due || wordCount === undefined) return null
 
@@ -54,7 +56,7 @@ export default function Home() {
         </div>
       </div>
 
-      <Greeting name={settings.name} />
+      <Greeting name={settings.name} lang={settings.language} />
 
       {canInstall && (
         <button onClick={promptInstall} className="card mb-3 flex w-full items-center gap-3 border-sky/40 bg-sky/10 p-3 text-left">
@@ -69,11 +71,13 @@ export default function Home() {
       {wordCount === 0 ? (
         <motion.div initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="card mt-4 p-6 text-center">
           <div className="text-6xl">👋</div>
-          <h2 className="mt-3 text-2xl font-black">Ahlan wa sahlan!</h2>
-          <p className="font-arabic text-2xl" dir="rtl">
-            أَهْلًا وَسَهْلًا
+          <h2 className="mt-3 text-2xl font-black">{settings.language === 'ps' ? 'Pa khayr raaghalay!' : 'Ahlan wa sahlan!'}</h2>
+          <p className="font-arabic text-2xl" dir="rtl" lang={langMeta.htmlLang}>
+            {langMeta.greeting}
           </p>
-          <p className="mt-2 text-muted">Add the words you’ve learned on Duolingo and Kalimat will tell you exactly when to revise each one.</p>
+          <p className="mt-2 text-muted">
+            Add the {langMeta.name} words you’re learning and Kalimat will tell you exactly when to revise each one.
+          </p>
           <StarterPackButton className="mt-5" />
           <button className="btn btn-brand mt-3 w-full" onClick={() => navigate('/add')}>
             Add your own words
@@ -216,17 +220,23 @@ export default function Home() {
   )
 }
 
-function Greeting({ name }: { name: string }) {
+function Greeting({ name, lang }: { name: string; lang: Language }) {
   const [h] = useState(() => new Date().getHours())
   const g =
-    h >= 4 && h < 12
-      ? { ar: 'صَبَاحُ الْخَيْرِ', en: 'Good morning' }
-      : h >= 12 && h < 17
-        ? { ar: 'مَرْحَبًا', en: 'Hello' }
-        : { ar: 'مَسَاءُ الْخَيْرِ', en: 'Good evening' }
+    lang === 'ps'
+      ? h >= 4 && h < 12
+        ? { text: 'سهار مو پخیر', en: 'Good morning' }
+        : h >= 12 && h < 17
+          ? { text: 'سلام', en: 'Hello' }
+          : { text: 'ماښام مو پخیر', en: 'Good evening' }
+      : h >= 4 && h < 12
+        ? { text: 'صَبَاحُ الْخَيْرِ', en: 'Good morning' }
+        : h >= 12 && h < 17
+          ? { text: 'مَرْحَبًا', en: 'Hello' }
+          : { text: 'مَسَاءُ الْخَيْرِ', en: 'Good evening' }
   return (
     <div className="mb-3 flex items-baseline gap-2">
-      <Arabic text={g.ar} className="text-2xl text-brand" harakat />
+      <Arabic text={g.text} lang={lang} className="text-2xl text-brand" harakat />
       <span className="text-lg font-black">
         {g.en}
         {name ? `, ${name}` : ''}! 👋

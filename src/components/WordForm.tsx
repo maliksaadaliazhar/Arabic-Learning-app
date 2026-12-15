@@ -1,7 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState, type ReactNode } from 'react'
-import { db } from '../db'
+import { db, itemLang } from '../db'
+import { useSettings } from '../hooks'
 import type { ImportCandidate } from '../lib/importer'
+import { getLanguageMeta } from '../lib/language'
 
 export type WordFields = ImportCandidate & { notes: string }
 
@@ -38,10 +40,15 @@ export default function WordForm({
   submitLabel: string
   onSubmit: (f: WordFields) => Promise<void> | void
 }) {
+  const { language } = useSettings()
+  const meta = getLanguageMeta(language)
   const [f, setF] = useState<WordFields>(initial)
   const [tags, setTags] = useState(initial.tags.join(', '))
   const [saving, setSaving] = useState(false)
-  const units = useLiveQuery(async () => [...new Set((await db.words.orderBy('unit').uniqueKeys()) as string[])].filter(Boolean), [])
+  const units = useLiveQuery(
+    async () => [...new Set((await db.words.filter((w) => itemLang(w) === language).toArray()).map((w) => w.unit))].filter(Boolean),
+    [language],
+  )
   const set = (k: keyof WordFields) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }))
   const ar = 'input font-arabic !text-2xl !py-1.5 text-right'
 
@@ -66,14 +73,14 @@ export default function WordForm({
         }
       }}
     >
-      <Field label="Arabic (with harakat) *">
-        <input className={ar} dir="rtl" lang="ar" required value={f.arabic} onChange={set('arabic')} placeholder="كِتَاب" />
+      <Field label={meta.hasHarakat ? `${meta.name} (with harakat) *` : `${meta.name} *`}>
+        <input className={ar} dir="rtl" lang={meta.htmlLang} required value={f.arabic} onChange={set('arabic')} placeholder={meta.sampleWord} />
       </Field>
       <Field label="English meaning *">
-        <input className="input" required value={f.english} onChange={set('english')} placeholder="book" />
+        <input className="input" required value={f.english} onChange={set('english')} placeholder={meta.sampleEnglish} />
       </Field>
       <Field label="Transliteration">
-        <input className="input" value={f.transliteration} onChange={set('transliteration')} placeholder="kitaab" />
+        <input className="input" value={f.transliteration} onChange={set('transliteration')} placeholder={meta.sampleTranslit} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Type">
@@ -92,16 +99,18 @@ export default function WordForm({
           </select>
         </Field>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className={meta.hasRoot ? 'grid grid-cols-2 gap-3' : ''}>
         <Field label="Plural">
-          <input className={ar} dir="rtl" lang="ar" value={f.plural} onChange={set('plural')} />
+          <input className={ar} dir="rtl" lang={meta.htmlLang} value={f.plural} onChange={set('plural')} />
         </Field>
-        <Field label="Root">
-          <input className={ar} dir="rtl" lang="ar" value={f.root} onChange={set('root')} placeholder="ك ت ب" />
-        </Field>
+        {meta.hasRoot && (
+          <Field label="Root">
+            <input className={ar} dir="rtl" lang={meta.htmlLang} value={f.root} onChange={set('root')} placeholder="ك ت ب" />
+          </Field>
+        )}
       </div>
-      <Field label="Example (Arabic)">
-        <input className={ar} dir="rtl" lang="ar" value={f.exampleAr} onChange={set('exampleAr')} />
+      <Field label={`Example (${meta.name})`}>
+        <input className={ar} dir="rtl" lang={meta.htmlLang} value={f.exampleAr} onChange={set('exampleAr')} />
       </Field>
       <Field label="Example (English)">
         <input className="input" value={f.exampleEn} onChange={set('exampleEn')} />

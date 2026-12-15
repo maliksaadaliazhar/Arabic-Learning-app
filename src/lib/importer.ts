@@ -1,8 +1,41 @@
-import { db, type Word } from '../db'
+import { db, getSettings, itemLang, type Word } from '../db'
 import { hasArabic, normalizeArabic, normalizeLatin } from './arabic'
+import type { Language } from './language'
 import { newSrs } from './srs'
 
-export function buildAiPrompt(unit: string, words: string): string {
+export function buildAiPrompt(unit: string, words: string, lang: Language = 'ar'): string {
+  if (lang === 'ps') {
+    return `I'm learning Pashto and I'm making flashcards.
+For every Pashto or English word/phrase in my list below, give me flashcard data.
+
+Reply with ONLY valid JSON — no explanation, no markdown, no code fences — in exactly this format:
+
+{
+  "unit": "${unit.trim() || 'Unit name'}",
+  "words": [
+    {
+      "pashto": "the Pashto word in standard Pashto script",
+      "transliteration": "simple Latin spelling, e.g. kitaab",
+      "english": "short English meaning (1–4 words)",
+      "type": "noun | verb | adjective | adverb | phrase | other",
+      "gender": "m or f for nouns/adjectives, otherwise empty",
+      "plural": "plural in Pashto script for nouns, otherwise empty",
+      "example_ps": "one short, simple example sentence in Pashto",
+      "example_en": "English translation of the example",
+      "tags": ["1–3 short English topic tags"]
+    }
+  ]
+}
+
+Rules:
+- If I give an English word, translate it to Pashto.
+- Keep each phrase as a single entry.
+- Use exactly these keys. Use "" for anything that doesn't apply.
+
+My words:
+${words.trim() || '(paste your words here, one per line)'}`
+  }
+
   return `I'm learning Modern Standard Arabic (with Duolingo) and I'm making flashcards.
 For every Arabic or English word/phrase in my list below, give me flashcard data.
 
@@ -91,7 +124,8 @@ function extractJson(text: string): unknown {
   }
 }
 
-export async function parseImport(text: string, fallbackUnit = ''): Promise<ParseResult> {
+export async function parseImport(text: string, fallbackUnit = '', lang?: Language): Promise<ParseResult> {
+  const activeLang = lang ?? (await getSettings()).language
   const errors: string[] = []
   const json = extractJson(text)
 
@@ -103,7 +137,7 @@ export async function parseImport(text: string, fallbackUnit = ''): Promise<Pars
       const o = g as Record<string, unknown>
       const list = o.words ?? o.vocabulary ?? o.items ?? o.cards
       if (Array.isArray(list)) groups.push({ unit: str(o.unit ?? o.lesson ?? fallbackUnit), words: list })
-      else if (o.arabic) groups.push({ unit: fallbackUnit, words: [o] })
+      else if (o.arabic || o.pashto) groups.push({ unit: fallbackUnit, words: [o] })
     }
   }
   if (Array.isArray(json) && json.every((x) => x && typeof x === 'object' && 'words' in (x as object))) {
@@ -112,7 +146,7 @@ export async function parseImport(text: string, fallbackUnit = ''): Promise<Pars
 
   if (!groups.length) throw new Error('Couldn’t find a "words" list in the JSON.')
 
-  const existing = await db.words.toArray()
+  const existing = (await db.words.toArray()).filter((w) => itemLang(w) === activeLang)
   const byArabic = new Map(existing.map((w) => [w.arabic.trim(), w.id!]))
   const byKeyMeaning = new Map(existing.map((w) => [`${w.key}|${normalizeLatin(w.english)}`, w.id!]))
   const seen = new Set<string>()
@@ -126,14 +160,14 @@ export async function parseImport(text: string, fallbackUnit = ''): Promise<Pars
       }
       const o = raw as Record<string, unknown>
       const data: ImportCandidate = {
-        arabic: pick(o, 'arabic', 'ar', 'word'),
+        arabic: pick(o, 'arabic', 'pashto', 'ar', 'ps', 'word'),
         transliteration: pick(o, 'transliteration', 'translit', 'pronunciation'),
         english: pick(o, 'english', 'en', 'meaning', 'translation'),
         type: pick(o, 'type', 'pos', 'part_of_speech').toLowerCase(),
         gender: pick(o, 'gender').toLowerCase().slice(0, 1),
         plural: pick(o, 'plural'),
         root: pick(o, 'root'),
-        exampleAr: pick(o, 'example_ar', 'exampleAr', 'example_arabic'),
+        exampleAr: pick(o, 'example_ar', 'example_ps', 'exampleAr', 'examplePs', 'example_arabic', 'example_pashto'),
         exampleEn: pick(o, 'example_en', 'exampleEn', 'example_english'),
         unit: pick(o, 'unit') || g.unit || fallbackUnit,
         tags: (Array.isArray(o.tags) ? o.tags.map(str) : str(o.tags).split(','))
@@ -142,11 +176,12 @@ export async function parseImport(text: string, fallbackUnit = ''): Promise<Pars
           .slice(0, 5),
       }
       if (!data.arabic || !data.english) {
-        errors.push(`“${data.arabic || data.english || `item ${i + 1}`}” is missing ${!data.arabic ? 'arabic' : 'english'} — skipped.`)
+        const missingField = !data.arabic ? (activeLang === 'ps' ? 'pashto' : 'arabic') : 'english'
+        errors.push(`“${data.arabic || data.english || `item ${i + 1}`}” is missing ${missingField} — skipped.`)
         return
       }
       if (!hasArabic(data.arabic)) {
-        errors.push(`“${data.arabic}” has no Arabic letters — skipped.`)
+        errors.push(`“${data.arabic}” has no ${activeLang === 'ps' ? 'Pashto' : 'Arabic'} letters — skipped.`)
         return
       }
       const key = normalizeArabic(data.arabic)
@@ -161,7 +196,7 @@ export async function parseImport(text: string, fallbackUnit = ''): Promise<Pars
   return { rows, errors }
 }
 
-export function candidateToWord(c: ImportCandidate, now = Date.now()): Word {
+export function candidateToWord(c: ImportCandidate, now = Date.now(), lang: Language = 'ar'): Word {
   const srs = newSrs(new Date(now))
   return {
     ...c,
@@ -170,11 +205,13 @@ export function candidateToWord(c: ImportCandidate, now = Date.now()): Word {
     createdAt: now,
     srs,
     due: srs.due,
+    lang,
   }
 }
 
 /** Adds new words; for duplicates, fills in details but keeps learning progress. */
-export async function commitImport(rows: ParsedRow[]): Promise<{ added: number; updated: number }> {
+export async function commitImport(rows: ParsedRow[], lang?: Language): Promise<{ added: number; updated: number }> {
+  const activeLang = lang ?? (await getSettings()).language
   let added = 0
   let updated = 0
   const base = Date.now()
@@ -187,7 +224,7 @@ export async function commitImport(rows: ParsedRow[]): Promise<{ added: number; 
         await db.words.update(r.duplicateOf, rest)
         updated++
       } else {
-        await db.words.add(candidateToWord(r.data, base + i)) // +i keeps the import order
+        await db.words.add(candidateToWord(r.data, base + i, activeLang)) // +i keeps the import order
         added++
       }
     }
@@ -195,20 +232,31 @@ export async function commitImport(rows: ParsedRow[]): Promise<{ added: number; 
   return { added, updated }
 }
 
-/** Adds the built-in Starter pack, skipping any words that are already present. */
-export async function addStarterPack(): Promise<{ added: number; updated: number }> {
+async function loadStarterPack(lang: Language) {
+  if (lang === 'ps') {
+    const { PASHTO_STARTER_PACK } = await import('../data/starter-ps')
+    return PASHTO_STARTER_PACK
+  }
   const { STARTER_PACK } = await import('../data/starter')
-  const { rows } = await parseImport(JSON.stringify(STARTER_PACK))
-  return commitImport(rows) // duplicates come back with include=false, so they're skipped
+  return STARTER_PACK
+}
+
+/** Adds the built-in Starter pack for the active language, skipping any words already present. */
+export async function addStarterPack(lang?: Language): Promise<{ added: number; updated: number }> {
+  const activeLang = lang ?? (await getSettings()).language
+  const pack = await loadStarterPack(activeLang)
+  const { rows } = await parseImport(JSON.stringify(pack), '', activeLang)
+  return commitImport(rows, activeLang) // duplicates come back with include=false, so they're skipped
 }
 
 /** How many Starter-pack words aren't in the user's list yet (matched like duplicates). */
-export async function starterMissingCount(): Promise<number> {
-  const { STARTER_PACK } = await import('../data/starter')
-  const words = await db.words.toArray()
+export async function starterMissingCount(lang?: Language): Promise<number> {
+  const activeLang = lang ?? (await getSettings()).language
+  const pack = await loadStarterPack(activeLang)
+  const words = (await db.words.toArray()).filter((w) => itemLang(w) === activeLang)
   const arabic = new Set(words.map((w) => w.arabic.trim()))
   const sigs = new Set(words.map((w) => `${w.key}|${normalizeLatin(w.english)}`))
-  return STARTER_PACK.words.filter(
+  return pack.words.filter(
     (s) => !arabic.has(s.arabic) && !sigs.has(`${normalizeArabic(s.arabic)}|${normalizeLatin(s.english)}`),
   ).length
 }

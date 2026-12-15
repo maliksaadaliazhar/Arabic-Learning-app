@@ -2,7 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Layers, Pin, Plus, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { db, NOTE_CATEGORIES, type Note, type NoteCategory } from '../db'
+import { db, itemLang, NOTE_CATEGORIES, type Note, type NoteCategory } from '../db'
+import { useSettings } from '../hooks'
 import { CATEGORY_COLOR, CATEGORY_EMOJI, matchesSearch, preview, saveNote, sortNotes } from '../lib/notes'
 import { RichText } from '../components/RichText'
 import { Chip, Empty, PageHeader } from '../components/ui'
@@ -25,14 +26,15 @@ export default function Notes() {
   const [category, setCategory] = useState<NoteCategory | ''>('')
   const [q, setQ] = useState('')
 
-  const notes = useLiveQuery(() => db.notes.toArray(), [])
+  const { language } = useSettings()
+  const notes = useLiveQuery(() => db.notes.filter((n) => itemLang(n) === language).toArray(), [language])
   const cardCounts = useLiveQuery(async () => {
     const m = new Map<number, number>()
     await db.words.each((w) => {
-      if (w.noteId != null) m.set(w.noteId, (m.get(w.noteId) ?? 0) + 1)
+      if (w.noteId != null && itemLang(w) === language) m.set(w.noteId, (m.get(w.noteId) ?? 0) + 1)
     })
     return m
-  }, [])
+  }, [language])
 
   const list = useMemo(() => {
     if (!notes) return []

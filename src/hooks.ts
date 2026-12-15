@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, DEFAULT_SETTINGS, isNoteCard, type Settings, type StreakMeta } from './db'
+import { db, DEFAULT_SETTINGS, isNoteCard, itemLang, type Settings, type StreakMeta } from './db'
 import { dayKey } from './lib/dates'
 import { computeStreak, emptyDay } from './lib/streak'
 import { getDue } from './lib/actions'
@@ -28,14 +28,16 @@ export function useStreak() {
 }
 
 export function useDue() {
+  const { language } = useSettings()
   return useLiveQuery(async () => {
     const d = await getDue()
     return { reviews: d.reviews.length, newCards: d.newCards.length, total: d.reviews.length + d.newCards.length }
-  }, [])
+  }, [language])
 }
 
 export function useWordCount() {
-  return useLiveQuery(() => db.words.filter((w) => !isNoteCard(w)).count(), [])
+  const { language } = useSettings()
+  return useLiveQuery(() => db.words.filter((w) => !isNoteCard(w) && itemLang(w) === language).count(), [language])
 }
 
 /**

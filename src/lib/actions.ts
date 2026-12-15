@@ -1,4 +1,4 @@
-import { db, getSettings, type Word } from '../db'
+import { db, getSettings, itemLang, type Word } from '../db'
 import { dayKey, endOfToday } from './dates'
 import { grade, gradePractice, isDue, isLearning, LEARN_AHEAD_MS, State, XP_FOR, type Grade } from './srs'
 import { isTricky, loadRecentReviewInfo, practiceTier, TIER_WEIGHTS } from './weakness'
@@ -80,7 +80,7 @@ export async function getDue(): Promise<DueSummary> {
   const limit = Math.max(endOfToday(), now + LEARN_AHEAD_MS)
   const candidates = await db.words.where('due').belowOrEqual(limit).toArray()
   const reviews = candidates
-    .filter((w) => isDue(w, now))
+    .filter((w) => itemLang(w) === settings.language && isDue(w, now))
     .sort((a, b) => Number(isLearning(b.srs)) - Number(isLearning(a.srs)) || a.due - b.due)
 
   const today = dayKey()
@@ -92,7 +92,7 @@ export async function getDue(): Promise<DueSummary> {
   const newAllowance = Math.max(0, settings.newPerDay - introducedToday)
   const newCards =
     newAllowance > 0
-      ? (await db.words.filter((w) => w.srs.state === State.New).sortBy('createdAt'))
+      ? (await db.words.filter((w) => itemLang(w) === settings.language && w.srs.state === State.New).sortBy('createdAt'))
           // Cards made from notes jump the queue: you made them on purpose.
           .sort((a, b) => Number(b.noteId != null) - Number(a.noteId != null))
           .slice(0, newAllowance)
@@ -119,10 +119,12 @@ export function buildQueue(due: DueSummary): Word[] {
  */
 export async function getPracticeQueue(opts: { unit?: string; focus?: 'tricky'; size?: number } = {}): Promise<Word[]> {
   const { unit, focus, size = 15 } = opts
-  const [words, reviewInfo] = await Promise.all([
+  const [settings, rawWords, reviewInfo] = await Promise.all([
+    getSettings(),
     unit ? db.words.where('unit').equals(unit).toArray() : db.words.toArray(),
     loadRecentReviewInfo(),
   ])
+  const words = rawWords.filter((w) => itemLang(w) === settings.language)
   const now = Date.now()
   const candidates =
     focus === 'tricky'

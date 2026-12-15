@@ -6,7 +6,8 @@ import { getSettings, saveSettings, type Settings } from '../db'
 import { useSettings } from '../hooks'
 import { exportBackup, resetEverything, restoreBackup } from '../lib/backup'
 import { promptInstall, isStandalone, useCanInstall } from '../lib/install'
-import { hasArabicVoice, speak } from '../lib/speech'
+import { hasVoice, speak } from '../lib/speech'
+import { getLanguageMeta, LANGUAGE_LIST } from '../lib/language'
 import { resolveDark } from '../lib/theme'
 import { Chip, PageHeader } from '../components/ui'
 
@@ -84,6 +85,7 @@ export default function SettingsPage() {
   const canInstall = useCanInstall()
   const navigate = useNavigate()
   const isDark = resolveDark(s.theme)
+  const langMeta = getLanguageMeta(s.language)
 
   return (
     <div>
@@ -115,6 +117,13 @@ export default function SettingsPage() {
         </Section>
 
         <Section title="Learning">
+          <Row label="Language" hint="Each language keeps its own words and notes.">
+            <Choice
+              value={s.language}
+              options={LANGUAGE_LIST.map((l) => [l.code, `${l.name} · ${l.nativeName}`] as [typeof s.language, string])}
+              onChange={(v) => set({ language: v })}
+            />
+          </Row>
           <Row label="Daily goal" hint="Reviews per day to keep your streak.">
             <Choice
               value={s.dailyGoal}
@@ -154,7 +163,9 @@ export default function SettingsPage() {
         </Section>
 
         <Section title="Display & sound">
-          <Toggle label="Show harakat" hint="Vowel marks on Arabic words." value={s.showHarakat} onChange={(v) => set({ showHarakat: v })} />
+          {langMeta.hasHarakat && (
+            <Toggle label="Show harakat" hint="Vowel marks on Arabic words." value={s.showHarakat} onChange={(v) => set({ showHarakat: v })} />
+          )}
           <Toggle
             label="Transliteration on card front"
             hint="Show the Latin spelling before you flip."
@@ -174,13 +185,17 @@ export default function SettingsPage() {
                 ]}
                 onChange={(v) => set({ speechRate: v })}
               />
-              <button className="btn btn-sky ml-auto !rounded-xl !p-2" onClick={() => speak('مَرْحَبًا، كَيْفَ حَالُكَ؟', s.speechRate)} aria-label="Test voice">
+              <button
+                className="btn btn-sky ml-auto !rounded-xl !p-2"
+                onClick={() => speak(s.language === 'ps' ? 'سلام، تاسو څنګه یاست؟' : 'مَرْحَبًا، كَيْفَ حَالُكَ؟', s.speechRate, s.language)}
+                aria-label="Test voice"
+              >
                 <Volume2 size={20} />
               </button>
             </div>
-            {!hasArabicVoice() && (
+            {!hasVoice(s.language) && (
               <p className="mt-2 text-sm text-coral-dark dark:text-coral">
-                No Arabic voice found. On Android: Settings → System → Languages → Text-to-speech → Google → install Arabic.
+                No {langMeta.name} voice found. On Android: Settings → System → Languages → Text-to-speech → Google → install {langMeta.name}.
               </p>
             )}
           </Row>

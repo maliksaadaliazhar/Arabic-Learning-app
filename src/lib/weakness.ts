@@ -1,5 +1,6 @@
 // Which words do you find hardest? Used to pick practice words and to flag "tricky" words.
-import { db, isNoteCard, type SrsState, type Word } from '../db'
+import { db, getSettings, isNoteCard, itemLang, type SrsState, type Word } from '../db'
+import type { Language } from './language'
 import { State } from './srs'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -100,9 +101,13 @@ export function isTricky(w: Word, ratings: number[] = []): boolean {
   return struggles >= 2 || w.srs.lapses >= 2
 }
 
-export async function getTrickyWords(): Promise<Word[]> {
-  const [words, ratings] = await Promise.all([db.words.toArray(), loadRecentRatings()])
+export async function getTrickyWords(lang?: Language): Promise<Word[]> {
+  const [activeLang, words, ratings] = await Promise.all([
+    lang ? Promise.resolve(lang) : getSettings().then((s) => s.language),
+    db.words.toArray(),
+    loadRecentRatings(),
+  ])
   return words
-    .filter((w) => !isNoteCard(w) && isTricky(w, ratings.get(w.id!)))
+    .filter((w) => !isNoteCard(w) && itemLang(w) === activeLang && isTricky(w, ratings.get(w.id!)))
     .sort((a, b) => weakness(b, ratings.get(b.id!)) - weakness(a, ratings.get(a.id!)))
 }

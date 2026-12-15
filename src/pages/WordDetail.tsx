@@ -2,11 +2,11 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Pencil, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { db } from '../db'
+import { db, itemLang } from '../db'
 import { normalizeArabic } from '../lib/arabic'
 import { newSrs, State } from '../lib/srs'
 import WordForm from '../components/WordForm'
-import { Arabic, Empty, PageHeader, SpeakButton, StrengthBars } from '../components/ui'
+import { Arabic, ConfirmDialog, Empty, PageHeader, SpeakButton, StrengthBars } from '../components/ui'
 
 export default function WordDetail() {
   const { id } = useParams()
@@ -18,9 +18,12 @@ export default function WordDetail() {
   const sameRoot = useLiveQuery(async () => {
     if (!word?.root) return []
     const root = normalizeArabic(word.root)
-    return (await db.words.toArray()).filter((w) => w.id !== word.id && w.root && normalizeArabic(w.root) === root)
-  }, [word?.id, word?.root])
+    const lang = itemLang(word)
+    return (await db.words.toArray()).filter((w) => w.id !== word.id && itemLang(w) === lang && w.root && normalizeArabic(w.root) === root)
+  }, [word?.id, word?.root, word?.lang])
   const [editing, setEditing] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   if (word === undefined) return null
   if (word === null)
@@ -162,21 +165,32 @@ export default function WordDetail() {
           >
             <RotateCcw size={18} /> Reset
           </button>
-          <button
-            className="btn btn-coral"
-            onClick={async () => {
-              if (!confirm(`Delete “${word.english}”? This can’t be undone.`)) return
-              await db.transaction('rw', db.words, db.reviews, async () => {
-                await db.reviews.where('wordId').equals(word.id!).delete()
-                await db.words.delete(word.id!)
-              })
-              navigate(-1)
-            }}
-          >
+          <button className="btn btn-coral" onClick={() => setConfirmDelete(true)}>
             <Trash2 size={18} /> Delete
           </button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title={`Delete “${word.english}”?`}
+        message="This will permanently remove this word and its review history. This can’t be undone."
+        confirmLabel="Delete"
+        busy={deleting}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          setDeleting(true)
+          try {
+            await db.transaction('rw', db.words, db.reviews, async () => {
+              await db.reviews.where('wordId').equals(word.id!).delete()
+              await db.words.delete(word.id!)
+            })
+            navigate(-1)
+          } finally {
+            setDeleting(false)
+          }
+        }}
+      />
     </div>
   )
 }

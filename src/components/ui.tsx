@@ -1,8 +1,9 @@
-import { Volume2 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ChevronLeft, Volume2 } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { ChevronLeft } from 'lucide-react'
 import { stripHarakat } from '../lib/arabic'
+import { getLanguageMeta, type Language } from '../lib/language'
 import { speak } from '../lib/speech'
 import { useSettings } from '../hooks'
 import { STRENGTH_META, strength } from '../lib/srs'
@@ -12,22 +13,37 @@ export function Arabic({
   text,
   className = '',
   harakat,
+  lang,
 }: {
   text: string
   className?: string
   /** Override the user's "show harakat" setting. */
   harakat?: boolean
+  /** Override the active language code. */
+  lang?: Language
 }) {
   const settings = useSettings()
-  const show = harakat ?? settings.showHarakat
+  const activeLang = lang ?? settings.language
+  const meta = getLanguageMeta(activeLang)
+  const show = meta.hasHarakat ? (harakat ?? settings.showHarakat) : true
   return (
-    <span dir="rtl" lang="ar" className={`font-arabic ${className}`}>
+    <span dir="rtl" lang={meta.htmlLang} className={`font-arabic ${className}`}>
       {show ? text : stripHarakat(text)}
     </span>
   )
 }
 
-export function SpeakButton({ text, size = 'md', className = '' }: { text: string; size?: 'sm' | 'md' | 'lg'; className?: string }) {
+export function SpeakButton({
+  text,
+  size = 'md',
+  className = '',
+  lang,
+}: {
+  text: string
+  size?: 'sm' | 'md' | 'lg'
+  className?: string
+  lang?: Language
+}) {
   const settings = useSettings()
   const dims = size === 'lg' ? 'h-14 w-14' : size === 'sm' ? 'h-9 w-9' : 'h-11 w-11'
   const icon = size === 'lg' ? 28 : size === 'sm' ? 18 : 22
@@ -37,7 +53,7 @@ export function SpeakButton({ text, size = 'md', className = '' }: { text: strin
       aria-label="Play pronunciation"
       onClick={(e) => {
         e.stopPropagation()
-        speak(text, settings.speechRate)
+        speak(text, settings.speechRate, lang ?? settings.language)
       }}
       className={`btn btn-sky !rounded-2xl !p-0 ${dims} ${className}`}
     >
@@ -165,5 +181,76 @@ export function Empty({ emoji, title, children }: { emoji: string; title: string
       <h2 className="text-xl font-black">{title}</h2>
       {children && <div className="mt-2 text-muted">{children}</div>}
     </div>
+  )
+}
+
+export function ConfirmDialog({
+  open,
+  title,
+  message,
+  confirmLabel = 'Delete',
+  cancelLabel = 'Cancel',
+  danger = true,
+  busy = false,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean
+  title: string
+  message: ReactNode
+  confirmLabel?: string
+  cancelLabel?: string
+  danger?: boolean
+  busy?: boolean
+  onConfirm: () => void | Promise<void>
+  onCancel: () => void
+}) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onCancel()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, busy, onCancel])
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-dialog-title"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
+          onClick={() => !busy && onCancel()}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <motion.div
+            initial={{ scale: 0.92, opacity: 0, y: 12 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.94, opacity: 0, y: 8 }}
+            transition={{ duration: 0.18 }}
+            onClick={(e) => e.stopPropagation()}
+            className="card w-full max-w-sm p-5 shadow-xl"
+          >
+            <h2 id="confirm-dialog-title" className="text-xl font-black">
+              {title}
+            </h2>
+            <div className="mt-2 text-sm text-muted">{message}</div>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button type="button" className="btn btn-ghost !py-3" disabled={busy} onClick={onCancel}>
+                {cancelLabel}
+              </button>
+              <button type="button" className={`btn !py-3 ${danger ? 'btn-coral' : 'btn-brand'}`} disabled={busy} onClick={onConfirm}>
+                {busy ? 'Deleting…' : confirmLabel}
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }
