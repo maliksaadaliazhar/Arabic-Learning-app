@@ -1,8 +1,9 @@
-import { BarChart3, BookOpen, Home, NotebookPen, Plus } from 'lucide-react'
+import { BarChart3, BookOpen, Home, NotebookPen, Plus, RefreshCw, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { Navigate, NavLink, Outlet } from 'react-router'
 import { saveSettings } from '../db'
 import { useOnboarding } from '../hooks'
+import { applyUpdate, dismissUpdate, useIsUpdating, useUpdateAvailable } from '../lib/pwa'
 
 const tabs = [
   { to: '/', label: 'Home', icon: Home },
@@ -14,6 +15,8 @@ const tabs = [
 
 export default function Layout() {
   const ob = useOnboarding()
+  const updateAvailable = useUpdateAvailable()
+  const updating = useIsUpdating()
   const existingUser = !!ob && !ob.onboarded && ob.hasData
   useEffect(() => {
     if (existingUser) saveSettings({ onboarded: true })
@@ -27,6 +30,31 @@ export default function Layout() {
       <main className="flex-1 pb-24">
         <Outlet />
       </main>
+      {updateAvailable && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-40 px-4">
+          <div className="card pointer-events-auto mx-auto flex max-w-lg items-center gap-3 border-brand/40 bg-surface p-3 shadow-lg">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand/15 text-brand">
+              <RefreshCw size={20} className={updating ? 'animate-spin' : ''} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-black">Update available</div>
+              <div className="text-xs text-muted">Tap to get the latest version — your words stay safe.</div>
+            </div>
+            <button type="button" disabled={updating} onClick={applyUpdate} className="btn btn-brand !px-3.5 !py-2 !text-xs">
+              {updating ? 'Updating…' : 'Update'}
+            </button>
+            <button
+              type="button"
+              disabled={updating}
+              onClick={dismissUpdate}
+              aria-label="Dismiss update"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-muted active:bg-surface-2"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+      )}
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t-2 border-line bg-surface">
         <div className="mx-auto flex max-w-lg justify-around px-2 py-1.5">
           {tabs.map(({ to, label, icon: Icon }) => (

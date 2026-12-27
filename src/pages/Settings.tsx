@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Download, Moon, RotateCcw, Sparkles, Sun, Upload, Volume2 } from 'lucide-react'
+import { Download, Moon, RefreshCw, RotateCcw, Sparkles, Sun, Upload, Volume2 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useRef, useState, type ReactNode } from 'react'
 import { getSettings, saveSettings, type Settings } from '../db'
 import { useSettings } from '../hooks'
 import { exportBackup, resetEverything, restoreBackup } from '../lib/backup'
 import { promptInstall, isStandalone, useCanInstall } from '../lib/install'
+import { applyUpdate, checkForUpdates, useIsUpdating, useUpdatePending } from '../lib/pwa'
 import { hasVoice, speak } from '../lib/speech'
 import { getLanguageMeta, LANGUAGE_LIST } from '../lib/language'
 import { resolveDark } from '../lib/theme'
@@ -82,7 +83,11 @@ export default function SettingsPage() {
   const set = (patch: Partial<Omit<Settings, 'id'>>) => saveSettings(patch)
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState('')
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [updateNote, setUpdateNote] = useState('')
   const canInstall = useCanInstall()
+  const updatePending = useUpdatePending()
+  const updating = useIsUpdating()
   const navigate = useNavigate()
   const isDark = resolveDark(s.theme)
   const langMeta = getLanguageMeta(s.language)
@@ -256,6 +261,35 @@ export default function SettingsPage() {
           ) : (
             <p className="text-sm text-muted">To install: open the Chrome menu (⋮) → “Add to Home screen” / “Install app”.</p>
           )}
+          {updatePending ? (
+            <button type="button" className="btn btn-brand w-full" disabled={updating} onClick={applyUpdate}>
+              <RefreshCw size={20} className={updating ? 'animate-spin' : ''} />
+              {updating ? 'Updating…' : 'Update available — tap to update'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-ghost w-full"
+              disabled={checkingUpdate}
+              onClick={async () => {
+                setCheckingUpdate(true)
+                setUpdateNote('')
+                try {
+                  const res = await checkForUpdates()
+                  if (res === 'offline') setUpdateNote('You’re offline — connect to the internet to check for updates.')
+                  else if (res === 'available') setUpdateNote('Update ready! Tap the button above to install it.')
+                  else if (res === 'up-to-date') setUpdateNote('You’re already on the latest version ✓')
+                  else setUpdateNote('Updates are handled automatically by your browser.')
+                } finally {
+                  setCheckingUpdate(false)
+                }
+              }}
+            >
+              <RefreshCw size={20} className={checkingUpdate ? 'animate-spin' : ''} />
+              {checkingUpdate ? 'Checking…' : 'Check for updates'}
+            </button>
+          )}
+          {updateNote && <p className="text-sm font-bold text-muted">{updateNote}</p>}
           <button className="btn btn-ghost w-full" onClick={() => navigate('/welcome')}>
             <Sparkles size={20} /> Replay welcome tour
           </button>
