@@ -9,6 +9,7 @@ import { hasArabic, normalizeLatin } from '../lib/arabic'
 import { sfx } from '../lib/sfx'
 import { speak } from '../lib/speech'
 import { previewIntervals, Rating, State, type Grade } from '../lib/srs'
+import { getLanguageMeta } from '../lib/language'
 import { Arabic, ProgressBar, SpeakButton } from '../components/ui'
 import { RichText } from '../components/RichText'
 
@@ -455,6 +456,8 @@ function FlipCard({
 
 function MultipleChoice({ item, settings, busy, onGrade }: { item: Item; settings: Settings; busy: boolean; onGrade: (g: Grade) => void }) {
   const { word, reverse, options = [] } = item
+  const langName = getLanguageMeta(settings.language).name
+  const longPrompt = reverse ? word.english.length > 24 : word.arabic.length > 18
   const [picked, setPicked] = useState<number | null>(null)
   const correct = picked !== null && options[picked].id === word.id
   const [praise] = useState(() => ['Nice!', 'Great job!', 'Excellent!', 'Correct!', 'You got it!'][Math.floor(Math.random() * 5)])
@@ -474,15 +477,15 @@ function MultipleChoice({ item, settings, busy, onGrade }: { item: Item; setting
 
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex-1 px-4">
-        <h2 className="mt-6 text-xl font-black">{reverse ? 'Pick the Arabic for' : 'What does this mean?'}</h2>
-        <div className="mt-6 mb-8 flex items-center justify-center gap-4">
+      <div className="flex-1 px-4 pb-6">
+        <h2 className="mt-6 text-xl font-black">{reverse ? `Pick the ${langName} for` : 'What does this mean?'}</h2>
+        <div className="mt-5 mb-6 flex items-center justify-center gap-4">
           {reverse ? (
-            <div className="text-center text-4xl font-black">{word.english}</div>
+            <div className={`text-center font-black ${longPrompt ? 'text-2xl leading-snug' : 'text-4xl'}`}>{word.english}</div>
           ) : (
             <>
-              <SpeakButton text={word.arabic} size="lg" />
-              <Arabic text={word.arabic} className="text-6xl leading-[1.6]" />
+              <SpeakButton text={word.arabic} size="lg" className="shrink-0" />
+              <Arabic text={word.arabic} className={longPrompt ? 'text-right text-4xl leading-[1.6]' : 'text-6xl leading-[1.6]'} />
             </>
           )}
         </div>
@@ -503,7 +506,11 @@ function MultipleChoice({ item, settings, busy, onGrade }: { item: Item; setting
                 className={`flex min-h-16 items-center gap-3 rounded-2xl border-2 px-4 py-2 text-left font-bold transition-all active:translate-y-1 ${state}`}
               >
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 border-current text-sm opacity-60">{i + 1}</span>
-                {reverse ? <Arabic text={o.arabic} className="flex-1 text-right text-3xl" /> : <span className="flex-1 text-lg">{o.english}</span>}
+                {reverse ? (
+                  <Arabic text={o.arabic} className={`flex-1 text-right ${o.arabic.length > 22 ? 'text-2xl' : 'text-3xl'}`} />
+                ) : (
+                  <span className="flex-1 text-lg">{o.english}</span>
+                )}
               </button>
             )
           })}
@@ -517,22 +524,28 @@ function MultipleChoice({ item, settings, busy, onGrade }: { item: Item; setting
             animate={{ y: 0 }}
             exit={{ y: 120 }}
             transition={{ type: 'spring', stiffness: 400, damping: 34 }}
-            className={`safe-bottom mt-6 rounded-t-3xl px-4 pt-4 pb-4 ${correct ? 'bg-brand-light dark:bg-brand/20' : 'bg-coral-light dark:bg-coral/20'}`}
+            className="sticky bottom-0 z-20 mt-auto rounded-t-3xl bg-bg shadow-[0_-8px_24px_rgba(0,0,0,0.12)]"
           >
-            <div className={`text-2xl font-black ${correct ? 'text-brand-dark dark:text-brand' : 'text-coral-dark dark:text-coral'}`}>
-              {correct ? praise : 'Correct answer:'}
-            </div>
-            <div className="mt-1 flex items-center gap-3">
-              <Arabic text={word.arabic} className="text-3xl" />
-              <span className="font-bold">= {word.english}</span>
-            </div>
-            <button
-              disabled={busy}
-              className={`btn mt-3 w-full ${correct ? 'btn-brand' : 'btn-coral'}`}
-              onClick={() => onGrade(correct ? Rating.Good : Rating.Again)}
+            <div
+              className={`safe-bottom rounded-t-3xl border-t-2 px-4 pt-4 pb-4 ${
+                correct ? 'border-brand/30 bg-brand-light dark:bg-brand/20' : 'border-coral/30 bg-coral-light dark:bg-coral/20'
+              }`}
             >
-              Continue
-            </button>
+              <div className={`text-2xl font-black ${correct ? 'text-brand-dark dark:text-brand' : 'text-coral-dark dark:text-coral'}`}>
+                {correct ? praise : 'Correct answer:'}
+              </div>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <Arabic text={word.arabic} className={word.arabic.length > 18 ? 'text-2xl' : 'text-3xl'} />
+                <span className="font-bold">= {word.english}</span>
+              </div>
+              <button
+                disabled={busy}
+                className={`btn mt-3 w-full ${correct ? 'btn-brand' : 'btn-coral'}`}
+                onClick={() => onGrade(correct ? Rating.Good : Rating.Again)}
+              >
+                Continue
+              </button>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
