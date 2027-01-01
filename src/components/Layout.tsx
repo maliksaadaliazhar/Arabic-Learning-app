@@ -1,6 +1,7 @@
 import { BarChart3, BookOpen, Home, NotebookPen, Plus, RefreshCw, X } from 'lucide-react'
+import { motion } from 'motion/react'
 import { useEffect } from 'react'
-import { Navigate, NavLink, Outlet } from 'react-router'
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { saveSettings } from '../db'
 import { useOnboarding } from '../hooks'
 import { applyUpdate, dismissUpdate, useIsUpdating, useUpdateAvailable } from '../lib/pwa'
@@ -15,6 +16,7 @@ const tabs = [
 
 export default function Layout() {
   const ob = useOnboarding()
+  const { pathname } = useLocation()
   const updateAvailable = useUpdateAvailable()
   const updating = useIsUpdating()
   const existingUser = !!ob && !ob.onboarded && ob.hasData
@@ -28,7 +30,10 @@ export default function Layout() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col">
       <main className="flex-1 pb-24">
-        <Outlet />
+        {/* Fade only: a transform here would break the fixed buttons inside pages. */}
+        <motion.div key={pathname} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+          <Outlet />
+        </motion.div>
       </main>
       {updateAvailable && (
         <div className="pointer-events-none fixed inset-x-0 bottom-20 z-40 px-4">
@@ -63,13 +68,20 @@ export default function Layout() {
               to={to}
               end={to === '/'}
               className={({ isActive }) =>
-                `flex w-16 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-extrabold uppercase tracking-wide transition-colors ${
-                  isActive ? 'bg-sky/12 text-sky' : 'text-muted'
+                `relative flex w-16 flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-extrabold uppercase tracking-wide transition-colors ${
+                  isActive ? 'text-sky' : 'text-muted'
                 }`
               }
             >
               {({ isActive }) => (
                 <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="nav-pill"
+                      className="absolute inset-0 rounded-xl bg-sky/12"
+                      transition={{ type: 'spring', stiffness: 500, damping: 36 }}
+                    />
+                  )}
                   {to === '/add' ? (
                     <span className={`grid h-7 w-7 place-items-center rounded-lg ${isActive ? 'bg-sky' : 'bg-brand'} text-white`}>
                       <Icon size={20} strokeWidth={3} />

@@ -219,9 +219,9 @@ export async function commitImport(rows: ParsedRow[], lang?: Language): Promise<
     for (const [i, r] of rows.entries()) {
       if (!r.include) continue
       if (r.duplicateOf !== undefined) {
-        const rest: Partial<ImportCandidate> = { ...r.data }
-        delete rest.arabic // keep the user's existing spelling
-        await db.words.update(r.duplicateOf, rest)
+        // Keep the user's existing spelling, and never replace a saved detail with a blank one.
+        const details = Object.entries(r.data).filter(([field, value]) => field !== 'arabic' && value.length > 0)
+        await db.words.update(r.duplicateOf, Object.fromEntries(details))
         updated++
       } else {
         await db.words.add(candidateToWord(r.data, base + i, activeLang)) // +i keeps the import order
@@ -241,22 +241,32 @@ async function loadStarterPack(lang: Language) {
   return STARTER_PACK
 }
 
-/** Adds the built-in Starter pack for the active language, skipping any words already present. */
-export async function addStarterPack(lang?: Language): Promise<{ added: number; updated: number }> {
-  const activeLang = lang ?? (await getSettings()).language
-  const pack = await loadStarterPack(activeLang)
-  const { rows } = await parseImport(JSON.stringify(pack), '', activeLang)
-  return commitImport(rows, activeLang) // duplicates come back with include=false, so they're skipped
+/** A ready-made set of words, in the shape the importer reads. */
+type Pack = { unit: string; words: { arabic: string; english: string }[] }
+
+/** Adds a pack's words, skipping any that are already present. */
+export async function addPack(pack: Pack, lang: Language): Promise<{ added: number; updated: number }> {
+  const { rows } = await parseImport(JSON.stringify(pack), '', lang)
+  return commitImport(rows, lang) // duplicates come back with include=false, so they're skipped
 }
 
-/** How many Starter-pack words aren't in the user's list yet (matched like duplicates). */
-export async function starterMissingCount(lang?: Language): Promise<number> {
-  const activeLang = lang ?? (await getSettings()).language
-  const pack = await loadStarterPack(activeLang)
-  const words = (await db.words.toArray()).filter((w) => itemLang(w) === activeLang)
+/** How many of a pack's words aren't in the user's list yet (matched like duplicates). */
+export async function packMissingCount(pack: Pack, lang: Language): Promise<number> {
+  const words = (await db.words.toArray()).filter((w) => itemLang(w) === lang)
   const arabic = new Set(words.map((w) => w.arabic.trim()))
   const sigs = new Set(words.map((w) => `${w.key}|${normalizeLatin(w.english)}`))
   return pack.words.filter(
     (s) => !arabic.has(s.arabic) && !sigs.has(`${normalizeArabic(s.arabic)}|${normalizeLatin(s.english)}`),
   ).length
+}
+
+/** Adds the built-in Starter pack for the active language. */
+export async function addStarterPack(lang?: Language): Promise<{ added: number; updated: number }> {
+  const activeLang = lang ?? (await getSettings()).language
+  return addPack(await loadStarterPack(activeLang), activeLang)
+}
+
+export async function starterMissingCount(lang?: Language): Promise<number> {
+  const activeLang = lang ?? (await getSettings()).language
+  return packMissingCount(await loadStarterPack(activeLang), activeLang)
 }

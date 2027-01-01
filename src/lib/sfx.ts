@@ -28,5 +28,6 @@ export const sfx = {
   correct: () => tone([660, 880], 0.16, 'triangle'),
   wrong: () => tone([220, 175], 0.2, 'square', 0.12, 0.08),
   flip: () => tone([520], 0.06, 'triangle', 0, 0.08),
+  combo: () => tone([784, 988, 1175], 0.12, 'triangle', 0.07, 0.14),
   finish: () => tone([523, 659, 784, 1047], 0.22, 'triangle', 0.11),
 }

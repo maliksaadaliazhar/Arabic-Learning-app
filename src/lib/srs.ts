@@ -86,6 +86,11 @@ export function isLearning(s: SrsState) {
   return s.state === State.Learning || s.state === State.Relearning
 }
 
+/** Has the word made it through its first learning steps? (Forgetting it later doesn't undo that.) */
+export function isLearned(s: SrsState) {
+  return s.state === State.Review || s.state === State.Relearning
+}
+
 /** Is a started card due for review now? (New cards are handled separately.) */
 export function isDue(w: Word, now = Date.now()): boolean {
   if (w.srs.state === State.New) return false

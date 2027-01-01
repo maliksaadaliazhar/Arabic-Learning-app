@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Download, Moon, RefreshCw, RotateCcw, Sparkles, Sun, Upload, Volume2 } from 'lucide-react'
+import { Download, RefreshCw, RotateCcw, Sparkles, Upload, Volume2 } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useRef, useState, type ReactNode } from 'react'
 import { getSettings, saveSettings, type Settings } from '../db'
@@ -9,8 +9,8 @@ import { promptInstall, isStandalone, useCanInstall } from '../lib/install'
 import { applyUpdate, checkForUpdates, useIsUpdating, useUpdatePending } from '../lib/pwa'
 import { hasVoice, speak } from '../lib/speech'
 import { getLanguageMeta, LANGUAGE_LIST } from '../lib/language'
-import { resolveDark } from '../lib/theme'
-import { Chip, PageHeader } from '../components/ui'
+import { toast } from '../lib/toast'
+import { Chip, ConfirmDialog, PageHeader } from '../components/ui'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -82,22 +82,21 @@ export default function SettingsPage() {
   const s = useSettings()
   const set = (patch: Partial<Omit<Settings, 'id'>>) => saveSettings(patch)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [msg, setMsg] = useState('')
+  const [restoreFile, setRestoreFile] = useState<File | null>(null)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [updateNote, setUpdateNote] = useState('')
   const canInstall = useCanInstall()
   const updatePending = useUpdatePending()
   const updating = useIsUpdating()
   const navigate = useNavigate()
-  const isDark = resolveDark(s.theme)
   const langMeta = getLanguageMeta(s.language)
 
   return (
     <div>
       <PageHeader title="Settings" back />
       <div className="px-4 pb-4">
-        {msg && <div className="mb-4 rounded-xl bg-brand-light p-3 font-bold text-brand-dark dark:bg-brand/20 dark:text-brand">{msg}</div>}
-
         <Section title="You">
           <Row label="Name" hint="Used to greet you on the Home screen.">
             <NameField />
@@ -105,20 +104,17 @@ export default function SettingsPage() {
         </Section>
 
         <Section title="Appearance">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="font-black">Theme</div>
-              <div className="text-sm text-muted">Currently using {isDark ? 'dark' : 'light'} mode.</div>
-            </div>
-            <button
-              type="button"
-              onClick={() => set({ theme: isDark ? 'light' : 'dark' })}
-              className="btn btn-ghost !px-4 !py-2.5 !text-sm"
-            >
-              {isDark ? <Sun size={18} /> : <Moon size={18} />}
-              {isDark ? 'Light mode' : 'Dark mode'}
-            </button>
-          </div>
+          <Row label="Theme">
+            <Choice
+              value={s.theme}
+              options={[
+                ['system', 'Match phone'],
+                ['light', 'Light'],
+                ['dark', 'Dark'],
+              ]}
+              onChange={(v) => set({ theme: v })}
+            />
+          </Row>
         </Section>
 
         <Section title="Learning">
@@ -165,6 +161,22 @@ export default function SettingsPage() {
               onChange={(v) => set({ reviewStyle: v })}
             />
           </Row>
+          {s.reviewStyle === 'mixed' && (
+            <>
+              <Toggle
+                label="Typing exercises"
+                hint={`Type the ${langMeta.name} word, in ${langMeta.name} or Latin letters.`}
+                value={s.typingCards}
+                onChange={(v) => set({ typingCards: v })}
+              />
+              <Toggle
+                label="Listening exercises"
+                hint={hasVoice(s.language) ? 'Hear a word and pick its meaning.' : `Needs a ${langMeta.name} voice on this device.`}
+                value={s.listeningCards}
+                onChange={(v) => set({ listeningCards: v })}
+              />
+            </>
+          )}
         </Section>
 
         <Section title="Display & sound">
@@ -211,12 +223,14 @@ export default function SettingsPage() {
           <button
             className="btn btn-brand w-full"
             onClick={async () => {
-              await exportBackup()
-              setMsg('Backup created ✓')
+              if (await exportBackup()) toast('Backup created')
             }}
           >
             <Download size={20} /> Export backup
           </button>
+          <p className="text-sm font-bold text-muted">
+            Last backup: {s.lastBackupAt ? new Date(s.lastBackupAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'never'}
+          </p>
           <button className="btn btn-ghost w-full" onClick={() => fileRef.current?.click()}>
             <Upload size={20} /> Restore backup
           </button>
@@ -225,27 +239,14 @@ export default function SettingsPage() {
             type="file"
             accept=".json,application/json"
             hidden
-            onChange={async (e) => {
-              const f = e.target.files?.[0]
+            onChange={(e) => {
+              setRestoreFile(e.target.files?.[0] ?? null)
               e.target.value = ''
-              if (!f) return
-              if (!confirm('Restoring replaces ALL current words and progress with the backup. Continue?')) return
-              try {
-                const r = await restoreBackup(await f.text())
-                setMsg(`Restored ${r.words} words ✓`)
-              } catch (err) {
-                alert((err as Error).message)
-              }
             }}
           />
           <button
             className="btn btn-ghost w-full !text-coral"
-            onClick={async () => {
-              if (!confirm('Delete ALL words, progress and streaks? This can’t be undone.')) return
-              if (prompt('Type DELETE to confirm') !== 'DELETE') return
-              await resetEverything()
-              setMsg('All data deleted.')
-            }}
+            onClick={() => setResetOpen(true)}
           >
             <RotateCcw size={20} /> Reset everything
           </button>
@@ -296,6 +297,47 @@ export default function SettingsPage() {
           <p className="text-sm text-muted">Kalimat · كَلِمَات · “words”. Reviews are scheduled with FSRS spaced repetition.</p>
         </Section>
       </div>
+
+      <ConfirmDialog
+        open={!!restoreFile}
+        title="Restore this backup?"
+        message="It replaces all the words and progress on this device with the ones in the backup."
+        confirmLabel="Restore"
+        busyLabel="Restoring…"
+        busy={busy}
+        onCancel={() => setRestoreFile(null)}
+        onConfirm={async () => {
+          setBusy(true)
+          try {
+            const r = await restoreBackup(await restoreFile!.text())
+            toast(`Restored ${r.words} words`)
+          } catch (err) {
+            toast(err instanceof SyntaxError ? 'That file isn’t a Kalimat backup.' : (err as Error).message, 'bad')
+          } finally {
+            setBusy(false)
+            setRestoreFile(null)
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={resetOpen}
+        title="Delete everything?"
+        message="All your words, notes, progress and streaks will be gone for good. Export a backup first if you might want them back."
+        confirmLabel="Delete all"
+        typeToConfirm="DELETE"
+        busy={busy}
+        onCancel={() => setResetOpen(false)}
+        onConfirm={async () => {
+          setBusy(true)
+          try {
+            await resetEverything()
+            toast('Everything was deleted')
+          } finally {
+            setBusy(false)
+            setResetOpen(false)
+          }
+        }}
+      />
     </div>
   )
 }
