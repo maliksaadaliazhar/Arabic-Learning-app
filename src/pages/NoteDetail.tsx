@@ -5,7 +5,8 @@ import { useNavigate, useParams, useSearchParams } from 'react-router'
 import { db, NOTE_CATEGORIES, type Note, type NoteCategory, type Word } from '../db'
 import { addNoteCard, CATEGORY_EMOJI, deleteNote, deleteNoteCard, noteCards, saveNote, updateNoteCard } from '../lib/notes'
 import { RichText } from '../components/RichText'
-import { Chip, Empty, PageHeader, StrengthBars } from '../components/ui'
+import { toast } from '../lib/toast'
+import { Chip, ConfirmDialog, Empty, PageHeader, StrengthBars } from '../components/ui'
 import { CategoryTag } from './Notes'
 
 export default function NoteDetail() {
@@ -44,6 +45,8 @@ export default function NoteDetail() {
 
 function NoteView({ note, onEdit }: { note: Note; onEdit: () => void }) {
   const navigate = useNavigate()
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const cardCount = useLiveQuery(async () => (await noteCards(note.id!)).length, [note.id]) ?? 0
   return (
     <div className="mx-auto max-w-lg pb-10">
       <PageHeader
@@ -85,16 +88,23 @@ function NoteView({ note, onEdit }: { note: Note; onEdit: () => void }) {
 
         <button
           className="btn btn-ghost mt-6 w-full !text-coral"
-          onClick={async () => {
-            const n = (await noteCards(note.id!)).length
-            if (!confirm(`Delete this note${n ? ` and its ${n} flashcard${n > 1 ? 's' : ''}` : ''}? This can’t be undone.`)) return
-            await deleteNote(note.id!)
-            navigate(-1)
-          }}
+          onClick={() => setConfirmDelete(true)}
         >
           <Trash2 size={18} /> Delete note
         </button>
       </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this note?"
+        message={cardCount ? `Its ${cardCount} flashcard${cardCount === 1 ? '' : 's'} will go too. This can’t be undone.` : 'This can’t be undone.'}
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          await deleteNote(note.id!)
+          toast('Note deleted')
+          navigate(-1)
+        }}
+      />
     </div>
   )
 }
@@ -104,6 +114,7 @@ function NoteView({ note, onEdit }: { note: Note; onEdit: () => void }) {
 function NoteCards({ note }: { note: Note }) {
   const cards = useLiveQuery(() => noteCards(note.id!), [note.id])
   const [form, setForm] = useState<{ id?: number; front: string; back: string } | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   const startNew = () => setForm({ front: note.title || '', back: '' })
   const startEdit = (c: Word) => setForm({ id: c.id, front: c.english, back: c.arabic })
@@ -114,6 +125,17 @@ function NoteCards({ note }: { note: Note }) {
         <Layers size={18} className="text-grape" />
         <h2 className="flex-1 text-xs font-black uppercase tracking-wider text-muted">Flashcards from this note</h2>
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        title="Delete this flashcard?"
+        message="The note stays. This can’t be undone."
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          if (form?.id) await deleteNoteCard(form.id)
+          setConfirmDelete(false)
+          setForm(null)
+        }}
+      />
       <p className="mb-3 text-sm text-muted">Cards show up in your daily reviews, so you won’t forget the rule.</p>
 
       {cards?.map((c) => (
@@ -165,11 +187,7 @@ function NoteCards({ note }: { note: Note }) {
                 type="button"
                 className="btn btn-ghost !px-3 !text-coral"
                 aria-label="Delete card"
-                onClick={async () => {
-                  if (!confirm('Delete this flashcard?')) return
-                  await deleteNoteCard(form.id!)
-                  setForm(null)
-                }}
+                onClick={() => setConfirmDelete(true)}
               >
                 <Trash2 size={18} />
               </button>

@@ -1,10 +1,11 @@
 import { ChevronLeft, Volume2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { stripHarakat } from '../lib/arabic'
 import { getLanguageMeta, type Language } from '../lib/language'
-import { speak } from '../lib/speech'
+import { speak, voiceMissing } from '../lib/speech'
+import { toast } from '../lib/toast'
 import { useSettings } from '../hooks'
 import { STRENGTH_META, strength } from '../lib/srs'
 import type { SrsState } from '../db'
@@ -45,6 +46,7 @@ export function SpeakButton({
   lang?: Language
 }) {
   const settings = useSettings()
+  const [playing, setPlaying] = useState(false)
   const dims = size === 'lg' ? 'h-14 w-14' : size === 'sm' ? 'h-9 w-9' : 'h-11 w-11'
   const icon = size === 'lg' ? 28 : size === 'sm' ? 18 : 22
   return (
@@ -53,9 +55,12 @@ export function SpeakButton({
       aria-label="Play pronunciation"
       onClick={(e) => {
         e.stopPropagation()
-        speak(text, settings.speechRate, lang ?? settings.language)
+        const l = lang ?? settings.language
+        if (voiceMissing(l)) return toast(`This device has no ${getLanguageMeta(l).name} voice`, 'info')
+        setPlaying(true)
+        speak(text, settings.speechRate, l, () => setPlaying(false))
       }}
-      className={`btn btn-sky !rounded-2xl !p-0 ${dims} ${className}`}
+      className={`btn btn-sky !rounded-2xl !p-0 ${dims} ${playing ? 'speaking' : ''} ${className}`}
     >
       <Volume2 size={icon} strokeWidth={2.6} />
     </button>
@@ -116,7 +121,7 @@ export function ProgressRing({
     <div className="relative grid place-items-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--app-surface-2)" strokeWidth={stroke} />
-        <circle
+        <motion.circle
           cx={size / 2}
           cy={size / 2}
           r={r}
@@ -125,8 +130,9 @@ export function ProgressRing({
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={c}
-          strokeDashoffset={c * (1 - v)}
-          style={{ transition: 'stroke-dashoffset 600ms ease-out' }}
+          initial={{ strokeDashoffset: c }}
+          animate={{ strokeDashoffset: c * (1 - v) }}
+          transition={{ duration: 0.8, ease: 'easeOut' }}
         />
       </svg>
       <div className="absolute inset-0 grid place-items-center">{children}</div>
@@ -192,6 +198,8 @@ export function ConfirmDialog({
   cancelLabel = 'Cancel',
   danger = true,
   busy = false,
+  busyLabel = 'Deleting…',
+  typeToConfirm,
   onConfirm,
   onCancel,
 }: {
@@ -202,9 +210,23 @@ export function ConfirmDialog({
   cancelLabel?: string
   danger?: boolean
   busy?: boolean
+  busyLabel?: string
+  /** For irreversible actions: this text must be typed before confirming. */
+  typeToConfirm?: string
   onConfirm: () => void | Promise<void>
   onCancel: () => void
 }) {
+  const [typed, setTyped] = useState('')
+  const locked = typeToConfirm !== undefined && typed.trim().toUpperCase() !== typeToConfirm
+  const close = () => {
+    setTyped('')
+    onCancel()
+  }
+  const confirm = () => {
+    setTyped('')
+    return onConfirm()
+  }
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -225,7 +247,7 @@ export function ConfirmDialog({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
-          onClick={() => !busy && onCancel()}
+          onClick={() => !busy && close()}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
         >
           <motion.div
@@ -240,12 +262,18 @@ export function ConfirmDialog({
               {title}
             </h2>
             <div className="mt-2 text-sm text-muted">{message}</div>
+            {typeToConfirm && (
+              <label className="mt-4 block text-sm font-bold">
+                Type {typeToConfirm} to confirm
+                <input className="input mt-1" autoCapitalize="characters" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+              </label>
+            )}
             <div className="mt-5 grid grid-cols-2 gap-3">
-              <button type="button" className="btn btn-ghost !py-3" disabled={busy} onClick={onCancel}>
+              <button type="button" className="btn btn-ghost !py-3" disabled={busy} onClick={close}>
                 {cancelLabel}
               </button>
-              <button type="button" className={`btn !py-3 ${danger ? 'btn-coral' : 'btn-brand'}`} disabled={busy} onClick={onConfirm}>
-                {busy ? 'Deleting…' : confirmLabel}
+              <button type="button" className={`btn !py-3 ${danger ? 'btn-coral' : 'btn-brand'}`} disabled={busy || locked} onClick={confirm}>
+                {busy ? busyLabel : confirmLabel}
               </button>
             </div>
           </motion.div>

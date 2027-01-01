@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Flame, Trophy, Zap } from 'lucide-react'
+import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
+import { CountUp } from '../components/motion'
 import { db, isNoteCard, itemLang } from '../db'
 import { useSettings, useStreak } from '../hooks'
 import { addDays, dayKey, endOfToday, parseDayKey } from '../lib/dates'
@@ -8,6 +10,13 @@ import { State, STRENGTH_META, strength, type Strength } from '../lib/srs'
 import { PageHeader } from '../components/ui'
 
 const WEEKS = 17
+
+/** Bars grow from nothing when the page opens. */
+const grow = (side: 'width' | 'height', size: string) => ({
+  initial: { [side]: 0 },
+  animate: { [side]: size },
+  transition: { duration: 0.7, ease: 'easeOut' as const },
+})
 
 function Tile({ icon, value, label, color }: { icon: ReactNode; value: ReactNode; label: string; color: string }) {
   return (
@@ -82,17 +91,17 @@ export default function Stats() {
       <PageHeader title="Your progress" />
       <div className="space-y-4 px-4 pb-4">
         <div className="grid grid-cols-2 gap-3">
-          <Tile icon={<Flame size={22} fill="currentColor" />} value={streak.streak} label="day streak" color="var(--color-flame)" />
-          <Tile icon={<Trophy size={22} />} value={streak.bestStreak} label="best streak" color="var(--color-sun-dark)" />
-          <Tile icon={<Zap size={22} fill="currentColor" />} value={streak.totalXp} label="total XP" color="var(--color-sun-dark)" />
-          <Tile icon={<span className="text-lg">🎓</span>} value={counts.mastered + counts.strong} label="words known well" color="var(--color-grape)" />
+          <Tile icon={<Flame size={22} fill="currentColor" />} value={<CountUp value={streak.streak} />} label="day streak" color="var(--color-flame)" />
+          <Tile icon={<Trophy size={22} />} value={<CountUp value={streak.bestStreak} />} label="best streak" color="var(--color-sun-dark)" />
+          <Tile icon={<Zap size={22} fill="currentColor" />} value={<CountUp value={streak.totalXp} />} label="total XP" color="var(--color-sun-dark)" />
+          <Tile icon={<span className="text-lg">🎓</span>} value={<CountUp value={counts.mastered + counts.strong} />} label="words known well" color="var(--color-grape)" />
         </div>
 
         <section className="card p-4">
           <h2 className="mb-3 text-xs font-black uppercase tracking-wider text-muted">Words by strength · {words.length}</h2>
           <div className="flex h-5 overflow-hidden rounded-full bg-surface-2">
             {order.map((s) =>
-              counts[s] ? <div key={s} style={{ width: `${(counts[s] / Math.max(1, words.length)) * 100}%`, background: STRENGTH_META[s].color }} /> : null,
+              counts[s] ? <motion.div key={s} {...grow('width', `${(counts[s] / Math.max(1, words.length)) * 100}%`)} style={{ background: STRENGTH_META[s].color }} /> : null,
             )}
           </div>
           <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
@@ -138,7 +147,7 @@ export default function Stats() {
             {forecast.map((f) => (
               <div key={f.label} className="flex flex-1 flex-col items-center gap-1">
                 <span className="text-xs font-black">{f.n || ''}</span>
-                <div className="w-full rounded-t-lg bg-sky" style={{ height: `${(f.n / fMax) * 72 + 2}px`, opacity: f.n ? 1 : 0.25 }} />
+                <motion.div className="w-full rounded-t-lg bg-sky" {...grow('height', `${(f.n / fMax) * 72 + 2}px`)} style={{ opacity: f.n ? 1 : 0.25 }} />
                 <span className="text-[11px] font-bold text-muted">{f.label}</span>
               </div>
             ))}
@@ -160,7 +169,7 @@ export default function Stats() {
                       </span>
                     </div>
                     <div className="h-3 overflow-hidden rounded-full bg-surface-2">
-                      <div className="h-full rounded-full bg-brand" style={{ width: `${(e.strong / e.total) * 100}%` }} />
+                      <motion.div className="h-full rounded-full bg-brand" {...grow('width', `${(e.strong / e.total) * 100}%`)} />
                     </div>
                   </div>
                 ))}

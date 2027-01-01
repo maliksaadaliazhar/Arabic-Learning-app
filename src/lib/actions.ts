@@ -1,4 +1,4 @@
-import { db, getSettings, itemLang, type Word } from '../db'
+import { db, getSettings, itemLang, type ReviewMode, type Word } from '../db'
 import { dayKey, endOfToday } from './dates'
 import { grade, gradePractice, isDue, isLearning, LEARN_AHEAD_MS, State, XP_FOR, type Grade } from './srs'
 import { isTricky, loadRecentReviewInfo, practiceTier, TIER_WEIGHTS } from './weakness'
@@ -10,12 +10,14 @@ export interface ReviewOutcome {
   justMetGoal: boolean
   earnedFreeze: boolean
   streak: number
+  /** Puts the card, streak and daily count back to how they were (only valid for the latest review). */
+  undo: () => Promise<void>
 }
 
 export async function recordReview(opts: {
   word: Word
   rating: Grade
-  mode: 'flip' | 'mcq'
+  mode: ReviewMode
   practice: boolean
 }): Promise<ReviewOutcome> {
   const { rating, mode, practice } = opts
@@ -28,13 +30,26 @@ export async function recordReview(opts: {
   let justMetGoal = false
   let earnedFreeze = false
   let streak = 0
+  let undo = async () => {}
 
   await db.transaction('rw', [db.words, db.reviews, db.days, db.meta], async () => {
+    const before = {
+      word: await db.words.get(word.id!),
+      day: await db.days.get(day),
+      streak: await db.meta.get('streak'),
+    }
     const wasNew = word.srs.state === State.New
     const srs = practice ? gradePractice(word.srs, rating, now) : grade(word.srs, rating, now)
     word = { ...word, srs, due: srs.due }
     await db.words.update(word.id!, { srs, due: srs.due })
-    await db.reviews.add({ wordId: word.id!, ts: now.getTime(), day, rating, mode, practice, wasNew, xp })
+    const reviewId = await db.reviews.add({ wordId: word.id!, ts: now.getTime(), day, rating, mode, practice, wasNew, xp })
+    undo = () =>
+      db.transaction('rw', [db.words, db.reviews, db.days, db.meta], async () => {
+        if (before.word) await db.words.update(word.id!, { srs: before.word.srs, due: before.word.due })
+        await db.reviews.delete(reviewId)
+        await (before.day ? db.days.put(before.day) : db.days.delete(day))
+        await (before.streak ? db.meta.put(before.streak) : db.meta.delete('streak'))
+      })
 
     const rec = (await db.days.get(day)) ?? emptyDay(day)
     rec.reviews += 1
@@ -60,7 +75,7 @@ export async function recordReview(opts: {
     }
   })
 
-  return { word, xp, justMetGoal, earnedFreeze, streak }
+  return { word, xp, justMetGoal, earnedFreeze, streak, undo }
 }
 
 /** Should this card come back again in the current session? */
@@ -84,11 +99,14 @@ export async function getDue(): Promise<DueSummary> {
     .sort((a, b) => Number(isLearning(b.srs)) - Number(isLearning(a.srs)) || a.due - b.due)
 
   const today = dayKey()
-  const introducedToday = await db.reviews
+  const newToday = await db.reviews
     .where('day')
     .equals(today)
     .filter((r) => r.wasNew && !r.practice)
-    .count()
+    .toArray()
+  // Each language has its own daily allowance.
+  const newTodayWords = await db.words.bulkGet(newToday.map((r) => r.wordId))
+  const introducedToday = newTodayWords.filter((w) => w && itemLang(w) === settings.language).length
   const newAllowance = Math.max(0, settings.newPerDay - introducedToday)
   const newCards =
     newAllowance > 0
@@ -113,7 +131,7 @@ export function buildQueue(due: DueSummary): Word[] {
 }
 
 /**
- * Extra practice (doesn't change the schedule). Assigns every word a difficulty tier (1–4)
+ * Extra practice (see gradePractice for how it affects the schedule). Assigns every word a difficulty tier (1–4)
  * and picks words via weighted random sampling (Very Hard 0.4, Hard 0.3, Medium/New 0.2, Easy 0.1).
  * focus='tricky' → only words you've recently struggled with.
  */

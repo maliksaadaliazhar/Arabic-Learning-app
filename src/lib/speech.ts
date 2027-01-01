@@ -44,14 +44,20 @@ if (speechSupported()) {
   })
 }
 
-export function speak(text: string, rate = 0.85, lang: Language = 'ar') {
-  if (!speechSupported() || !text) return
+/** True when the device has voices, but none for this language (so playing would be silent or wrong). */
+export function voiceMissing(lang: Language): boolean {
+  return !speechSupported() || (window.speechSynthesis.getVoices().length > 0 && !hasVoice(lang))
+}
+
+export function speak(text: string, rate = 0.85, lang: Language = 'ar', onEnd?: () => void) {
+  if (!speechSupported() || !text) return onEnd?.()
   if (cachedVoices[lang] === undefined || cachedVoices[lang] === null) cachedVoices[lang] = pickVoice(lang)
   const voice = cachedVoices[lang]
   const u = new SpeechSynthesisUtterance(text)
   u.lang = voice?.lang ?? getLanguageMeta(lang).defaultSpeechLang
   if (voice) u.voice = voice
   u.rate = rate
+  if (onEnd) u.onend = u.onerror = onEnd
   window.speechSynthesis.cancel()
   window.speechSynthesis.speak(u)
 }

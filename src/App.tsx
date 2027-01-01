@@ -1,6 +1,9 @@
-import { useEffect } from 'react'
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
+import { MotionConfig } from 'motion/react'
+import { useEffect, useLayoutEffect } from 'react'
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router'
 import Layout from './components/Layout'
+import { ErrorScreen } from './components/ErrorScreen'
+import { Toaster } from './components/Toaster'
 import Home from './pages/Home'
 import Review from './pages/Review'
 import Words from './pages/Words'
@@ -15,7 +18,21 @@ import { reconcileStreak } from './lib/streak'
 import { useSettings } from './hooks'
 import { applyTheme } from './lib/theme'
 
-const router = createBrowserRouter([
+/** Wraps every page: new pages open at the top, and motion follows the phone's settings. */
+function Root() {
+  const { pathname } = useLocation()
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0) // no implicit return: newer browsers return a promise, which React would treat as cleanup
+  }, [pathname])
+  return (
+    <MotionConfig reducedMotion="user">
+      <Outlet />
+      <Toaster />
+    </MotionConfig>
+  )
+}
+
+const routes = [
   {
     element: <Layout />,
     children: [
@@ -32,7 +49,8 @@ const router = createBrowserRouter([
   { path: '/review', element: <Review /> },
   { path: '/welcome', element: <Welcome /> },
   { path: '*', element: <Navigate to="/" replace /> },
-])
+]
+const router = createBrowserRouter([{ element: <Root />, errorElement: <ErrorScreen />, children: routes }])
 
 export default function App() {
   const { theme } = useSettings()

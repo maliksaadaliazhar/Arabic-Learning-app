@@ -5,6 +5,7 @@ import { useNavigate, useParams } from 'react-router'
 import { db, itemLang } from '../db'
 import { normalizeArabic } from '../lib/arabic'
 import { newSrs, State } from '../lib/srs'
+import { toast } from '../lib/toast'
 import WordForm from '../components/WordForm'
 import { Arabic, ConfirmDialog, Empty, PageHeader, SpeakButton, StrengthBars } from '../components/ui'
 
@@ -22,6 +23,7 @@ export default function WordDetail() {
     return (await db.words.toArray()).filter((w) => w.id !== word.id && itemLang(w) === lang && w.root && normalizeArabic(w.root) === root)
   }, [word?.id, word?.root, word?.lang])
   const [editing, setEditing] = useState(false)
+  const [confirmReset, setConfirmReset] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
@@ -47,6 +49,7 @@ export default function WordDetail() {
             onSubmit={async (f) => {
               await db.words.update(word.id!, { ...f, key: normalizeArabic(f.arabic) })
               setEditing(false)
+              toast('Saved')
             }}
           />
           <button className="btn btn-ghost mt-3 w-full" onClick={() => setEditing(false)}>
@@ -157,11 +160,7 @@ export default function WordDetail() {
         <div className="mt-5 grid grid-cols-2 gap-3">
           <button
             className="btn btn-ghost"
-            onClick={async () => {
-              if (!confirm('Reset learning progress for this word? It will be treated as new.')) return
-              const srs = newSrs()
-              await db.words.update(word.id!, { srs, due: srs.due })
-            }}
+            onClick={() => setConfirmReset(true)}
           >
             <RotateCcw size={18} /> Reset
           </button>
@@ -171,6 +170,20 @@ export default function WordDetail() {
         </div>
       </div>
 
+      <ConfirmDialog
+        open={confirmReset}
+        title={`Start “${word.english}” again?`}
+        message="Its progress will be cleared and it’ll come back as a new word."
+        confirmLabel="Reset"
+        danger={false}
+        onCancel={() => setConfirmReset(false)}
+        onConfirm={async () => {
+          const srs = newSrs()
+          await db.words.update(word.id!, { srs, due: srs.due })
+          setConfirmReset(false)
+          toast('Progress reset')
+        }}
+      />
       <ConfirmDialog
         open={confirmDelete}
         title={`Delete “${word.english}”?`}
@@ -185,6 +198,7 @@ export default function WordDetail() {
               await db.reviews.where('wordId').equals(word.id!).delete()
               await db.words.delete(word.id!)
             })
+            toast(`Deleted “${word.english}”`)
             navigate(-1)
           } finally {
             setDeleting(false)

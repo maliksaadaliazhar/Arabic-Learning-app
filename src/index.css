@@ -160,6 +160,52 @@ body {
   -webkit-backface-visibility: hidden;
 }
 
+/* Speaker button ripples while a word is playing */
+@keyframes speaking {
+  from {
+    outline-color: color-mix(in srgb, var(--color-sky) 60%, transparent);
+    outline-offset: 0;
+  }
+  to {
+    outline-color: transparent;
+    outline-offset: 10px;
+  }
+}
+.speaking {
+  outline: 3px solid transparent;
+  animation: speaking 900ms ease-out infinite;
+}
+
+/* The streak flame flickers once today's goal is met */
+@keyframes flicker {
+  0%,
+  100% {
+    transform: scale(1) rotate(-2deg);
+  }
+  50% {
+    transform: scale(1.1, 1.14) rotate(3deg);
+  }
+}
+.flicker {
+  animation: flicker 1.4s ease-in-out infinite;
+  transform-origin: 50% 90%;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-sky);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

@@ -65,6 +65,9 @@ export const isNoteCard = (w: Word) => w.noteId != null
 /** Resolve a word or note's language (legacy records without lang belong to Arabic). */
 export const itemLang = (x: { lang?: Language }): Language => x.lang ?? 'ar'
 
+/** Kinds of exercise a card can be shown as. */
+export type ReviewMode = 'flip' | 'mcq' | 'listen' | 'type'
+
 export interface ReviewLog {
   id?: number
   wordId: number
@@ -72,7 +75,7 @@ export interface ReviewLog {
   day: string
   /** 1 Again, 2 Hard, 3 Good, 4 Easy */
   rating: number
-  mode: 'flip' | 'mcq'
+  mode: ReviewMode
   practice: boolean
   wasNew: boolean
   xp: number
@@ -91,6 +94,9 @@ export interface Settings {
   dailyGoal: number
   newPerDay: number
   reviewStyle: 'mixed' | 'flip' | 'mcq'
+  /** Include listening / typing exercises in the Mixed review style. */
+  listeningCards: boolean
+  typingCards: boolean
   showHarakat: boolean
   showTransliteration: boolean
   autoSpeak: boolean
@@ -104,6 +110,12 @@ export interface Settings {
   theme: ThemeMode
   /** Active learning language ('ar' by default so existing users stay on Arabic). */
   language: Language
+  /** When the last backup was exported or restored (0 = never). */
+  lastBackupAt: number
+  /** Hide the backup reminder until this time. */
+  backupSnoozedUntil: number
+  /** Has the explanation of the Again/Hard/Good/Easy buttons been shown? */
+  seenGradeHint: boolean
 }
 
 export interface StreakMeta {
@@ -121,6 +133,8 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyGoal: 20,
   newPerDay: 15,
   reviewStyle: 'mixed',
+  listeningCards: true,
+  typingCards: true,
   showHarakat: true,
   showTransliteration: true,
   autoSpeak: false,
@@ -130,6 +144,9 @@ export const DEFAULT_SETTINGS: Settings = {
   onboarded: false,
   theme: 'system',
   language: 'ar',
+  lastBackupAt: 0,
+  backupSnoozedUntil: 0,
+  seenGradeHint: false,
 }
 
 export const db = new Dexie('kalimat') as Dexie & {

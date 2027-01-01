@@ -3,7 +3,7 @@ import { Dumbbell, Search, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { db, isNoteCard, itemLang } from '../db'
-import { useSettings } from '../hooks'
+import { useScrollMemory, useSettings } from '../hooks'
 import { hasArabic, normalizeArabic, normalizeLatin } from '../lib/arabic'
 import { getLanguageMeta } from '../lib/language'
 import { getTrickyWords, loadRecentRatings, weakness } from '../lib/weakness'
@@ -14,8 +14,21 @@ type Sort = 'newest' | 'hardest' | 'az'
 export default function Words() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [q, setQ] = useState('')
-  const [sort, setSort] = useState<Sort>('newest')
+  // Search, sort and filters live in the URL, so they're still there when you come back from a word.
+  const [q, setQ] = useState(params.get('q') ?? '')
+  const sort = (params.get('sort') as Sort | null) ?? 'newest'
+  const update = (patch: Record<string, string>) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        for (const [k, v] of Object.entries(patch)) {
+          if (v) next.set(k, v)
+          else next.delete(k)
+        }
+        return next
+      },
+      { replace: true },
+    )
   const [confirmDeleteUnit, setConfirmDeleteUnit] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const { language } = useSettings()
@@ -58,6 +71,8 @@ export default function Words() {
     return sorted
   }, [words, unit, q, sort, trickyOnly, trickyIds, ratings])
 
+  useScrollMemory(!!words)
+
   if (!words) return null
 
   return (
@@ -67,7 +82,7 @@ export default function Words() {
         right={
           <select
             value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
+            onChange={(e) => update({ sort: e.target.value === 'newest' ? '' : e.target.value })}
             className="rounded-xl border-2 border-line bg-surface px-2 py-1.5 text-sm font-bold"
             aria-label="Sort"
           >
@@ -87,21 +102,24 @@ export default function Words() {
         <div className="px-4">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" size={20} />
-            <input className="input !pl-10" placeholder={`Search ${langMeta.name}, English, tag…`} value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="input !pl-10" placeholder={`Search ${langMeta.name}, English, tag…`} value={q} onChange={(e) => {
+                setQ(e.target.value)
+                update({ q: e.target.value })
+              }} />
           </div>
 
           {(units.length > 0 || !!trickyIds?.size) && (
             <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4">
-              <Chip active={!unit && !trickyOnly} onClick={() => setParams({})}>
+              <Chip active={!unit && !trickyOnly} onClick={() => update({ unit: '', filter: '' })}>
                 All
               </Chip>
               {!!trickyIds?.size && (
-                <Chip active={trickyOnly} onClick={() => setParams({ filter: 'tricky' })}>
+                <Chip active={trickyOnly} onClick={() => update({ filter: 'tricky', unit: '' })}>
                   ⚠️ Tricky · {trickyIds.size}
                 </Chip>
               )}
               {units.map(([u, n]) => (
-                <Chip key={u} active={unit === u} onClick={() => setParams({ unit: u })}>
+                <Chip key={u} active={unit === u} onClick={() => update({ unit: u, filter: '' })}>
                   {u} · {n}
                 </Chip>
               ))}
@@ -160,7 +178,7 @@ export default function Words() {
                   await db.words.bulkDelete(ids)
                 })
                 setConfirmDeleteUnit(false)
-                setParams({})
+                update({ unit: '' })
               } finally {
                 setDeleting(false)
               }

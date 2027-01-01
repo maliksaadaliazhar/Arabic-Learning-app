@@ -10,6 +10,8 @@ import { applyTheme, getCachedTheme } from './lib/theme'
 
 applyTheme(getCachedTheme())
 initInstallPrompt()
+// Pages manage their own scroll position (see App and useScrollMemory).
+history.scrollRestoration = 'manual'
 initPwaUpdates()
 
 // Ask the browser not to evict our data under storage pressure.

@@ -1,14 +1,14 @@
 import { Check, ClipboardPaste, Copy, ExternalLink, FileUp, Sparkles } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { db, itemLang } from '../db'
 import { useSettings } from '../hooks'
 import { buildAiPrompt, candidateToWord, commitImport, parseImport, type ParsedRow } from '../lib/importer'
 import { normalizeArabic, normalizeLatin } from '../lib/arabic'
 import WordForm, { EMPTY_FIELDS } from '../components/WordForm'
 import { Arabic, PageHeader } from '../components/ui'
-import { StarterPackCard } from '../components/StarterPack'
+import { WordPacks } from '../components/WordPacks'
 
 /** State that survives switching to the AI app and back (Android may reload the page). */
 function useDraft(key: string, initial = '') {
@@ -21,14 +21,16 @@ function useDraft(key: string, initial = '') {
 }
 
 export default function Add() {
-  const [tab, setTab] = useState<'ai' | 'one'>('ai')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<'packs' | 'ai' | 'one'>(params.get('tab') === 'packs' ? 'packs' : 'ai')
   return (
     <div>
       <PageHeader title="Add words" />
       <div className="px-4">
-        <div className="mb-4 grid grid-cols-2 rounded-2xl bg-surface-2 p-1">
+        <div className="mb-4 grid grid-cols-3 rounded-2xl bg-surface-2 p-1">
           {(
             [
+              ['packs', 'Packs'],
               ['ai', 'AI import'],
               ['one', 'Add one'],
             ] as const
@@ -42,8 +44,7 @@ export default function Add() {
             </button>
           ))}
         </div>
-        <StarterPackCard />
-        {tab === 'ai' ? <AiImport /> : <AddOne />}
+        {tab === 'packs' ? <WordPacks /> : tab === 'ai' ? <AiImport /> : <AddOne />}
       </div>
     </div>
   )
